@@ -720,11 +720,16 @@ export class TenantService {
   }
 
   private async enforceDefaultPipeline(tenantId: string, crmMode: string) {
-    const desiredName = crmMode === 'B2C' ? 'B2C' : 'New Sales';
-    const desired = await this.prisma.pipeline.findFirst({
-      where: { tenantId, name: desiredName },
-      select: { id: true },
+    const desiredNames =
+      crmMode === 'B2C' ? ['B2C'] : ['Intake', 'Progression du dossier', 'New Sales', 'Sales'];
+    const matches = await this.prisma.pipeline.findMany({
+      where: { tenantId, name: { in: desiredNames } },
+      select: { id: true, name: true },
     });
+    const desired =
+      desiredNames
+        .map((name) => matches.find((pipeline) => pipeline.name === name))
+        .find(Boolean) || null;
     if (!desired) return;
 
     await this.prisma.pipeline.updateMany({ where: { tenantId }, data: { isDefault: false } });

@@ -224,10 +224,10 @@ export class IaController {
   @Post('draft-email')
   async draftEmail(@Body() body: DraftEmailDto) {
     const prompt = [
-      'You are a professional assistant.',
-      'Write a follow-up email for this lead.',
+      'You are a legal operations assistant for a premium law firm.',
+      'Write a concise follow-up email about this legal matter.',
       '',
-      `Lead: ${body.leadName}`,
+      `Matter: ${body.leadName}`,
       `Context: ${body.leadContext}`,
       '',
       'Return exactly this format:',
@@ -263,8 +263,8 @@ export class IaController {
   @Post('improve-proposal')
   async improveProposal(@Body() body: ImproveProposalDto) {
     const prompt = [
-      'You are a business assistant.',
-      'Improve this proposal text to make it clearer and more compelling:',
+      'You are a legal operations assistant.',
+      'Improve this fee proposal or engagement draft to make it clearer, more precise, and more professional:',
       '',
       body.proposalText,
       '',
@@ -379,14 +379,14 @@ function buildLeadScoreAnalysis(input: LeadScoreInput): LeadScoreResult {
         winProbability: 1,
         confidence: 0.95,
         lossRisk: 'LOW',
-        reasons: ['Le lead est deja en etape Gagnee.'],
-        strengths: ['Opportunite deja close en WON.'],
+        reasons: ['Le dossier est deja en etape cloturee.'],
+        strengths: ['Dossier deja ouvert / gagne.'],
         risks: [],
-        nextBestActions: ['Lancer onboarding, contrat et facturation.'],
+        nextBestActions: ['Lancer la mise en oeuvre, les actes et la facturation.'],
         recommendedOutcome: 'WON',
         recommendedStageId: input.wonStage?.id || null,
         recommendedStageName: input.wonStage?.name || null,
-        explanation: 'Lead deja gagne.',
+        explanation: 'Dossier deja gagne.',
       },
     };
   }
@@ -402,16 +402,16 @@ function buildLeadScoreAnalysis(input: LeadScoreInput): LeadScoreResult {
         winProbability: 0,
         confidence: 0.95,
         lossRisk: 'HIGH',
-        reasons: ['Le lead est deja en etape Perdue.'],
+        reasons: ['Le dossier est deja en etape perdue.'],
         strengths: [],
-        risks: ['Lead deja classe LOST.'],
+        risks: ['Dossier deja classe perdu.'],
         nextBestActions: [
-          'Qualifier la raison de perte et relancer plus tard si pertinent.',
+          'Qualifier la raison de perte ou de desengagement et archiver proprement.',
         ],
         recommendedOutcome: 'LOST',
         recommendedStageId: input.lostStage?.id || null,
         recommendedStageName: input.lostStage?.name || null,
-        explanation: 'Lead deja perdu.',
+        explanation: 'Dossier deja perdu.',
       },
     };
   }
@@ -423,59 +423,59 @@ function buildLeadScoreAnalysis(input: LeadScoreInput): LeadScoreResult {
 
   if (input.hasClient) {
     score += 4;
-    strengths.push('Client/contact relie au deal.');
+    strengths.push('Client/contact relie au dossier.');
   } else {
     score -= 8;
-    risks.push('Aucun client relie au deal.');
-    nextBestActions.push('Associer un client decisionnaire au lead.');
+    risks.push('Aucun client relie au dossier.');
+    nextBestActions.push('Associer le bon client ou contact decisionnaire au dossier.');
   }
 
   if (input.daysToClose === null) {
     score -= 6;
-    risks.push('Date de closing non renseignee.');
-    nextBestActions.push('Definir une date de closing claire avec le client.');
+    risks.push('Date d audience ou d echeance non renseignee.');
+    nextBestActions.push('Definir une prochaine audience ou echeance claire avec le client.');
   } else if (input.daysToClose < 0) {
     score -= 18;
     risks.push(
-      `Lead en retard de ${Math.abs(input.daysToClose)} jour(s) sur la date de closing.`,
+      `Dossier en retard de ${Math.abs(input.daysToClose)} jour(s) sur la prochaine echeance.`,
     );
     nextBestActions.push(
-      'Revalider le planning et le blocage principal avec le client.',
+      'Revalider le calendrier procedurale et le blocage principal avec le client.',
     );
   } else if (input.daysToClose <= 7) {
     score += 6;
-    strengths.push('Date de closing proche: momentum de decision eleve.');
+    strengths.push('Echeance proche: momentum procedural eleve.');
     nextBestActions.push(
-      'Confirmer call de closing et verrouiller les derniers points.',
+      'Confirmer la prochaine etape et verrouiller les derniers points.',
     );
   } else if (input.daysToClose <= 21) {
     score += 2;
   } else if (input.daysToClose > 90) {
     score -= 5;
-    risks.push('Horizon de closing lointain.');
+    risks.push('Horizon procedurale lointain.');
     nextBestActions.push(
-      'Decouper le deal en jalons intermediaires mesurables.',
+      'Decouper le dossier en jalons intermediaires mesurables.',
     );
   }
 
   if (input.daysInStage >= 30) {
     score -= 15;
     risks.push(
-      `Lead bloque depuis ${input.daysInStage} jours dans la meme etape.`,
+      `Dossier bloque depuis ${input.daysInStage} jours dans la meme etape.`,
     );
     nextBestActions.push(
-      'Faire une relance executive et fixer une date de decision.',
+      'Faire une relance process et fixer une date de decision.',
     );
   } else if (input.daysInStage >= 14) {
     score -= 8;
     risks.push(
-      `Lead present depuis ${input.daysInStage} jours dans cette etape.`,
+      `Dossier present depuis ${input.daysInStage} jours dans cette etape.`,
     );
     nextBestActions.push(
       'Identifier le bloqueur principal et planifier une action de debloquage.',
     );
   } else {
-    strengths.push('Lead recemment actif dans son etape.');
+    strengths.push('Dossier recemment actif dans son etape.');
   }
 
   if (input.valueUsd !== null && Number.isFinite(input.valueUsd)) {
@@ -485,7 +485,7 @@ function buildLeadScoreAnalysis(input: LeadScoreInput): LeadScoreResult {
     } else if (input.valueUsd > 0 && input.valueUsd <= 5_000) {
       score += 2;
       strengths.push(
-        'Montant modere: deal potentiellement plus rapide a conclure.',
+        'Montant modere: dossier potentiellement plus rapide a conclure.',
       );
     }
   }
@@ -511,7 +511,7 @@ function buildLeadScoreAnalysis(input: LeadScoreInput): LeadScoreResult {
   if (stageProbability >= 0.8 && input.daysInStage > 20) {
     score -= 8;
     risks.push(
-      'Proba elevee mais pas d avancement recent: risque de faux positif de pipeline.',
+      'Probabilite elevee mais pas d avancement recent: risque de faux positif de workflow.',
     );
   }
 
@@ -542,13 +542,13 @@ function buildLeadScoreAnalysis(input: LeadScoreInput): LeadScoreResult {
     recommendedStageId = input.wonStage.id;
     recommendedStageName = input.wonStage.name;
     nextBestActions.unshift(
-      'Passer en WON et declencher onboarding/facturation.',
+      'Passer en dossier ouvert / clos et declencher actes ou facturation.',
     );
   } else if (score <= 20 && input.lostStage) {
     recommendedOutcome = 'LOST';
     recommendedStageId = input.lostStage.id;
     recommendedStageName = input.lostStage.name;
-    nextBestActions.unshift('Passer en LOST et tracer la raison de perte.');
+    nextBestActions.unshift('Passer en perdu / annule et tracer la raison.');
   } else if (
     input.currentStage &&
     input.nextOpenStage &&
@@ -557,12 +557,12 @@ function buildLeadScoreAnalysis(input: LeadScoreInput): LeadScoreResult {
     recommendedStageId = input.nextOpenStage.id;
     recommendedStageName = input.nextOpenStage.name;
     nextBestActions.unshift(
-      `Faire avancer le lead vers l etape "${input.nextOpenStage.name}".`,
+      `Faire avancer le dossier vers l etape "${input.nextOpenStage.name}".`,
     );
   }
 
   if (nextBestActions.length === 0) {
-    nextBestActions.push('Planifier une action commerciale concrete sous 48h.');
+    nextBestActions.push('Planifier une action concrete sous 48h.');
   }
 
   return {
@@ -584,10 +584,10 @@ function buildLeadScoreAnalysis(input: LeadScoreInput): LeadScoreResult {
       recommendedStageName,
       explanation:
         recommendedOutcome === 'WON'
-          ? 'Le lead est suffisamment mature pour etre clos en WON.'
+          ? 'Le dossier est suffisamment mature pour etre clos.'
           : recommendedOutcome === 'LOST'
-            ? 'Les signaux sont trop faibles; classement LOST recommande.'
-            : `Lead a suivre activement${recommendedStageName ? ` (etape cible: ${recommendedStageName})` : ''}.`,
+            ? 'Les signaux sont trop faibles; classement perdu / annule recommande.'
+            : `Dossier a suivre activement${recommendedStageName ? ` (etape cible: ${recommendedStageName})` : ''}.`,
     },
   };
 }
@@ -857,16 +857,17 @@ function fallbackDraftEmail(
 } {
   const safeName = (leadName || 'client').trim() || 'client';
   const context = fallbackSummary(leadContext || '');
-  const subject = `Suivi de votre projet - ${safeName}`;
+  const subject = `Suivi de votre dossier - ${safeName}`;
   const body = [
     `Bonjour ${safeName},`,
     '',
     'Merci pour votre retour.',
     context ? `Contexte: ${context}` : '',
-    'Je vous propose un court appel pour valider les prochaines etapes.',
+    'Je vous propose un point court pour valider les prochaines etapes du dossier.',
     'Pouvez-vous me partager vos disponibilites ?',
     '',
     'Bien a vous,',
+    'o7 Pulse Legal',
   ]
     .filter(Boolean)
     .join('\n');
@@ -878,15 +879,15 @@ function fallbackImprovedProposal(text: string): string {
   const source = base || (text || '').trim();
   if (!source) return '';
   return [
-    'Proposition amelioree',
+    'Projet d engagement ameliore',
     '',
     source,
     '',
-    'Livrables:',
-    '- Cadrage et validation des besoins',
-    '- Plan de mise en oeuvre detaille',
-    '- Suivi et reporting de l avancement',
+    'Perimetre propose:',
+    '- Analyse juridique et cadrage de la mission',
+    '- Livrables et calendrier previsionnel',
+    '- Conditions d intervention et de facturation',
     '',
-    'Prochaine etape: planifier un appel de validation.',
+    'Prochaine etape: valider la mission et confirmer la prochaine echeance.',
   ].join('\n');
 }

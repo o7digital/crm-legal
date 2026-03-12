@@ -1,4 +1,5 @@
 import type { NextConfig } from 'next';
+import { fileURLToPath } from 'node:url';
 
 function normalizeApiOrigin(raw?: string): string {
   const value = (raw || '').trim();
@@ -11,8 +12,12 @@ function normalizeApiOrigin(raw?: string): string {
 const proxiedApiOrigin = normalizeApiOrigin(
   process.env.NEXT_PUBLIC_API_ROOT || process.env.NEXT_PUBLIC_API_URL,
 );
+const workspaceRoot = fileURLToPath(new URL('.', import.meta.url));
 
 const nextConfig: NextConfig = {
+  turbopack: {
+    root: workspaceRoot,
+  },
   async rewrites() {
     if (!proxiedApiOrigin) return [];
     return [

@@ -1,20 +1,6 @@
-export const CLIENT_FUNCTION_OPTIONS = [
-  'CEO',
-  'COO',
-  'CIO',
-  'CTO',
-  'CFO',
-  'CMO',
-  'Sales Director',
-  'Operation Director',
-  'Engineer',
-  'Product Manager',
-  'Marketing Director',
-  'HR Director',
-  'Consultant',
-  'Founder',
-  'Owner',
-] as const;
+import { LEGAL_CONTACT_TYPES } from './legalDemo';
+
+export const CLIENT_FUNCTION_OPTIONS = LEGAL_CONTACT_TYPES;
 
 export function getClientDisplayName(client: {
   firstName?: string | null;
@@ -25,4 +11,3 @@ export function getClientDisplayName(client: {
   const full = `${firstName} ${lastName}`.trim();
   return full || '—';
 }
-

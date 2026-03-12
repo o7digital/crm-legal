@@ -7,16 +7,16 @@ import { Guard } from '../../components/Guard';
 import { useApi, useAuth } from '../../contexts/AuthContext';
 
 const tiles = [
-  { href: '/admin/users', title: 'Users', description: 'Manage workspace members and permissions.' },
-  { href: '/admin/parameters', title: 'Parameters', description: 'Customers fields and product catalog.' },
-  { href: '/admin/calendar', title: 'Calendar sync', description: 'Connect Google Calendar and sync CRM tasks.' },
-  { href: '/admin/ocr-scan', title: 'OCR - Scan', description: 'Upload and process invoices with OCR extraction.' },
-  { href: '/admin/subscriptions', title: 'Subscriptions', description: 'Billing and subscription foundations.' },
-  { href: '/admin/mail', title: 'Mail integration', description: 'Connect O7 Workspace (Mailcow) or SMTP.' },
-  { href: '/admin/benchmarking', title: 'Benchmarking', description: 'Connect providers, build audiences, and send newsletters.' },
-  { href: '/admin/reporting', title: 'Reporting', description: 'Sales charts and KPI dashboards.' },
-  { href: '/admin/goals', title: 'Objectives', description: 'Targets, quotas, and goal tracking.' },
-  { href: '/admin/contracts', title: 'Contracts', description: 'Templates and variable fields (Pipedrive-style).' },
+  { href: '/admin/users', title: 'Users & roles', description: 'Gerer avocats, assistants et permissions du cabinet.' },
+  { href: '/admin/parameters', title: 'Firm settings', description: 'Parametrage CRM, clients, prestations et donnees structure.' },
+  { href: '/admin/calendar', title: 'Calendar integration', description: 'Connecter Google Calendar pour les deadlines et audiences.' },
+  { href: '/admin/ocr-scan', title: 'Document scan', description: 'Scanner des documents, factures et pieces pour la demo.' },
+  { href: '/admin/subscriptions', title: 'Workspace billing', description: 'Gestion multi-tenant et fondations abonnement.' },
+  { href: '/admin/mail', title: 'Email integration', description: 'Connecter la messagerie du cabinet pour relances et envois.' },
+  { href: '/admin/benchmarking', title: 'Jurisdictions & campaigns', description: 'Configurer campagnes, audiences et contenus du workspace.' },
+  { href: '/admin/reporting', title: 'Reporting', description: 'KPIs cabinet, performance equipe et suivi business.' },
+  { href: '/admin/goals', title: 'Matter targets', description: 'Objectifs de dossiers, revenus et capacite equipe.' },
+  { href: '/admin/contracts', title: 'Legal documents', description: 'Modeles juridiques, variables et supports de signature.' },
 ] as const;
 
 type AdminContextResponse = {
@@ -56,8 +56,8 @@ export default function AdminHomePage() {
     <Guard>
       <AppShell>
         <div className="mb-6">
-          <p className="text-sm uppercase tracking-[0.15em] text-slate-400">Admin</p>
-          <h1 className="text-3xl font-semibold">Workspace</h1>
+          <p className="text-sm uppercase tracking-[0.15em] text-slate-400">Administration</p>
+          <h1 className="text-3xl font-semibold">Cabinet & workspace</h1>
         </div>
 
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">

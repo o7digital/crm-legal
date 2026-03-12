@@ -23,10 +23,10 @@ function interpolate(template: string, params?: Record<string, string | number>)
 }
 
 function readInitialLanguage(): LanguageCode {
-  if (typeof window === 'undefined') return 'en';
+  if (typeof window === 'undefined') return 'fr';
   const stored = window.localStorage.getItem(LANGUAGE_STORAGE_KEY);
   if (isLanguageCode(stored)) return stored;
-  return 'en';
+  return 'fr';
 }
 
 export function I18nProvider({ children }: { children: React.ReactNode }) {

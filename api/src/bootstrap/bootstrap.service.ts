@@ -2,6 +2,7 @@ import { ForbiddenException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { RequestUser } from '../common/user.decorator';
+import { buildLegalDemoSeed, LEGAL_PIPELINES, type LegalPipelineDefinition } from './legal-demo';
 
 interface Meta {
   name?: string;
@@ -113,148 +114,276 @@ export class BootstrapService {
       await this.prisma.user.update({ where: { id: user.userId }, data: { role: 'OWNER' } });
     }
 
+    await this.ensureLegalTenantContext(user.tenantId);
     await this.ensureDefaultPipeline(user.tenantId);
+    await this.ensureLegalDemoSeed(user);
+  }
+
+  private async ensureLegalTenantContext(tenantId: string) {
+    try {
+      const tenant = await this.prisma.tenant.findUnique({
+        where: { id: tenantId },
+        select: { industry: true, crmMode: true, crmDisplayCurrency: true },
+      });
+      await this.prisma.tenant.update({
+        where: { id: tenantId },
+        data: {
+          industry: tenant?.industry || 'LAW_FIRM',
+          crmMode: tenant?.crmMode === 'B2C' ? 'B2C' : 'B2B',
+          crmDisplayCurrency: tenant?.crmDisplayCurrency || 'EUR',
+        },
+      });
+    } catch {
+      // Keep bootstrap resilient if a tenant column is missing during migration rollout.
+    }
   }
 
   private async ensureDefaultPipeline(tenantId: string) {
-    // Tenant-level CRM mode (B2B vs B2C) decides which pipeline should be default.
     let crmMode: 'B2B' | 'B2C' = 'B2B';
     try {
       const tenant = await this.prisma.tenant.findUnique({ where: { id: tenantId }, select: { crmMode: true } });
       if (tenant?.crmMode === 'B2C') crmMode = 'B2C';
     } catch {
-      // If the column doesn't exist yet (migrations pending), keep the legacy default.
       crmMode = 'B2B';
+    }
+
+    const ensured = new Map<string, { id: string; name: string }>();
+    for (const definition of LEGAL_PIPELINES) {
+      const pipeline = await this.ensurePipelineDefinition(tenantId, definition);
+      ensured.set(definition.name, { id: pipeline.id, name: pipeline.name });
+    }
+
+    const desired = crmMode === 'B2C' ? ensured.get('B2C') : ensured.get('Intake');
+    if (desired) {
+      await this.prisma.pipeline.updateMany({ where: { tenantId }, data: { isDefault: false } });
+      await this.prisma.pipeline.update({ where: { id: desired.id }, data: { isDefault: true } });
+    }
+  }
+
+  private async ensurePipelineDefinition(tenantId: string, definition: LegalPipelineDefinition) {
+    const existing = await this.prisma.pipeline.findFirst({
+      where: { tenantId, name: { in: definition.aliases } },
+      orderBy: { createdAt: 'asc' },
+      select: { id: true, name: true },
+    });
+
+    const pipeline = existing
+      ? await this.prisma.pipeline.update({
+          where: { id: existing.id },
+          data: { name: definition.name, isDefault: false },
+          select: { id: true, name: true },
+        })
+      : await this.prisma.pipeline.create({
+          data: {
+            tenantId,
+            name: definition.name,
+            isDefault: false,
+          },
+          select: { id: true, name: true },
+        });
+
+    const dealCount = await this.prisma.deal.count({
+      where: { tenantId, pipelineId: pipeline.id },
+    });
+    const stageCount = await this.prisma.stage.count({
+      where: { tenantId, pipelineId: pipeline.id },
+    });
+
+    if (dealCount === 0) {
+      if (stageCount > 0) {
+        await this.prisma.stage.deleteMany({ where: { tenantId, pipelineId: pipeline.id } });
+      }
+      await this.prisma.stage.createMany({
+        data: definition.stages.map((stage) => ({
+          tenantId,
+          pipelineId: pipeline.id,
+          name: stage.name,
+          position: stage.position,
+          probability: stage.probability,
+          status: stage.status,
+        })),
+      });
+      return pipeline;
+    }
+
+    if (stageCount === 0) {
+      await this.prisma.stage.createMany({
+        data: definition.stages.map((stage) => ({
+          tenantId,
+          pipelineId: pipeline.id,
+          name: stage.name,
+          position: stage.position,
+          probability: stage.probability,
+          status: stage.status,
+        })),
+      });
+    }
+
+    return pipeline;
+  }
+
+  private async ensureLegalDemoSeed(user: RequestUser) {
+    const tenantId = user.tenantId;
+    const [clientCount, dealCount, taskCount, invoiceCount, productCount] = await Promise.all([
+      this.prisma.client.count({ where: { tenantId } }),
+      this.prisma.deal.count({ where: { tenantId } }),
+      this.prisma.task.count({ where: { tenantId } }),
+      this.prisma.invoice.count({ where: { tenantId } }),
+      this.prisma.product.count({ where: { tenantId } }),
+    ]);
+
+    const seed = buildLegalDemoSeed();
+
+    if (productCount === 0) {
+      await this.prisma.product.createMany({
+        data: seed.products.map((product) => ({
+          tenantId,
+          name: product.name,
+          description: product.description,
+          price: product.price,
+          currency: product.currency,
+          isActive: true,
+        })),
+      });
+    }
+
+    if (clientCount > 0 || dealCount > 0 || taskCount > 0 || invoiceCount > 0) {
+      return;
+    }
+
+    const clientsByKey = new Map<string, { id: string }>();
+    for (const client of seed.clients) {
+      const created = await this.prisma.client.create({
+        data: {
+          tenantId,
+          firstName: client.firstName,
+          name: client.name,
+          function: client.function,
+          responsibleLawyer: client.responsibleLawyer,
+          companySector: client.companySector,
+          source: client.source,
+          gdprConsent: client.gdprConsent,
+          email: client.email,
+          phone: client.phone,
+          company: client.company,
+          address: client.address,
+          taxId: client.taxId,
+          notes: client.notes,
+        },
+        select: { id: true },
+      });
+      clientsByKey.set(client.key, created);
     }
 
     const pipelines = await this.prisma.pipeline.findMany({
       where: { tenantId },
-      select: { id: true, name: true, isDefault: true },
-      orderBy: { createdAt: 'asc' },
+      include: {
+        stages: {
+          orderBy: { position: 'asc' },
+        },
+      },
     });
+    const intake = pipelines.find((pipeline) => pipeline.name === 'Intake');
+    const progression = pipelines.find((pipeline) => pipeline.name === 'Progression du dossier');
+    if (!intake || !progression) return;
 
-    const hasDefault = pipelines.some((p) => p.isDefault);
+    const intakeStages = new Map(intake.stages.map((stage) => [stage.name, stage]));
+    const progressionStages = new Map(progression.stages.map((stage) => [stage.name, stage]));
 
-    const find = (name: string) => pipelines.find((p) => p.name === name);
-
-    // Legacy rename: Sales -> New Sales.
-    const legacySales = find('Sales');
-    const existingNewSales = find('New Sales');
-    if (legacySales && !existingNewSales) {
-      await this.prisma.pipeline.update({
-        where: { id: legacySales.id },
-        data: { name: 'New Sales' },
-      });
-      pipelines.splice(pipelines.indexOf(legacySales), 1, { ...legacySales, name: 'New Sales' });
-    }
-
-    // Ensure New Sales pipeline exists (default when nothing else is default).
-    let newSales = find('New Sales');
-    if (!newSales) {
-      const created = await this.prisma.pipeline.create({
+    for (const deal of seed.intakeDeals) {
+      const stage = intakeStages.get(deal.stageName) || intake.stages[0];
+      const client = clientsByKey.get(deal.clientKey);
+      if (!stage || !client) continue;
+      await this.prisma.deal.create({
         data: {
           tenantId,
-          name: 'New Sales',
-          isDefault: !hasDefault,
+          pipelineId: intake.id,
+          stageId: stage.id,
+          ownerId: user.userId,
+          clientId: client.id,
+          title: deal.title,
+          matterReference: deal.matterReference,
+          matterType: deal.matterType,
+          jurisdiction: deal.jurisdiction,
+          responsibleLawyer: deal.responsibleLawyer,
+          riskLevel: deal.riskLevel,
+          aiStatus: deal.aiStatus,
+          value: deal.value,
+          currency: deal.currency,
+          expectedCloseDate: deal.expectedCloseDate,
         },
-      });
-      newSales = { id: created.id, name: created.name, isDefault: created.isDefault };
-
-      const stages = [
-        { name: 'Lead', position: 1, probability: 0.1, status: 'OPEN' as const },
-        { name: 'Qualified', position: 2, probability: 0.3, status: 'OPEN' as const },
-        { name: 'Proposal', position: 3, probability: 0.5, status: 'OPEN' as const },
-        { name: 'Negotiation', position: 4, probability: 0.7, status: 'OPEN' as const },
-        { name: 'Verbal yes', position: 5, probability: 0.9, status: 'OPEN' as const },
-        { name: 'Contract', position: 6, probability: 0.95, status: 'OPEN' as const },
-        { name: 'Won', position: 7, probability: 1.0, status: 'WON' as const },
-        { name: 'INVOICE Customer', position: 8, probability: 1.0, status: 'WON' as const },
-        { name: 'TRANSFER PAYMENT', position: 9, probability: 1.0, status: 'WON' as const },
-        { name: 'Lost', position: 10, probability: 0.0, status: 'LOST' as const },
-        { name: 'Transfer Scheduled', position: 11, probability: 1.0, status: 'WON' as const },
-        { name: 'Paid', position: 12, probability: 1.0, status: 'WON' as const },
-      ];
-
-      await this.prisma.stage.createMany({
-        data: stages.map((stage) => ({
-          ...stage,
-          tenantId,
-          pipelineId: created.id,
-        })),
       });
     }
 
-    // Ensure Post Sales pipeline exists.
-    let postSales = find('Post Sales');
-    if (!postSales) {
-      const created = await this.prisma.pipeline.create({
+    for (const deal of seed.progressionDeals) {
+      const stage = progressionStages.get(deal.stageName) || progression.stages[0];
+      const client = clientsByKey.get(deal.clientKey);
+      if (!stage || !client) continue;
+      await this.prisma.deal.create({
         data: {
           tenantId,
-          name: 'Post Sales',
-          isDefault: false,
+          pipelineId: progression.id,
+          stageId: stage.id,
+          ownerId: user.userId,
+          clientId: client.id,
+          title: deal.title,
+          matterReference: deal.matterReference,
+          matterType: deal.matterType,
+          jurisdiction: deal.jurisdiction,
+          responsibleLawyer: deal.responsibleLawyer,
+          riskLevel: deal.riskLevel,
+          aiStatus: deal.aiStatus,
+          value: deal.value,
+          currency: deal.currency,
+          expectedCloseDate: deal.expectedCloseDate,
         },
-      });
-      postSales = { id: created.id, name: created.name, isDefault: created.isDefault };
-
-      const stages = [
-        { name: 'INVOICE Customer', position: 1, probability: 1.0, status: 'OPEN' as const },
-        { name: 'TRANSFER PAYMENT', position: 2, probability: 1.0, status: 'OPEN' as const },
-      ];
-
-      await this.prisma.stage.createMany({
-        data: stages.map((stage) => ({
-          ...stage,
-          tenantId,
-          pipelineId: created.id,
-        })),
       });
     }
 
-    // Ensure B2C pipeline exists (Business-to-Consumer).
-    let b2c = find('B2C');
-    if (!b2c) {
-      const created = await this.prisma.pipeline.create({
+    for (const task of seed.tasks) {
+      const client = clientsByKey.get(task.clientKey);
+      if (!client) continue;
+      await this.prisma.task.create({
         data: {
           tenantId,
-          name: 'B2C',
-          isDefault: false,
+          clientId: client.id,
+          title: task.title,
+          status: task.status as 'PENDING' | 'IN_PROGRESS' | 'DONE',
+          deadlineType: task.deadlineType,
+          priority: task.priority,
+          responsibleLawyer: task.responsibleLawyer,
+          matterLabel: task.matterLabel,
+          calendarSyncEnabled: task.calendarSyncEnabled,
+          dueDate: task.dueDate,
+          amount: task.amount,
+          currency: task.currency,
+          timeSpentHours: task.timeSpentHours,
         },
       });
-      b2c = { id: created.id, name: created.name, isDefault: created.isDefault };
+    }
 
-      const stages = [
-        { name: 'Lead', position: 1, probability: 0.1, status: 'OPEN' as const },
-        { name: 'Qualified', position: 2, probability: 0.3, status: 'OPEN' as const },
-        { name: 'Offer', position: 3, probability: 0.5, status: 'OPEN' as const },
-        { name: 'Checkout', position: 4, probability: 0.7, status: 'OPEN' as const },
-        { name: 'Won', position: 5, probability: 1.0, status: 'WON' as const },
-        { name: 'Lost', position: 6, probability: 0.0, status: 'LOST' as const },
-      ];
-
-      await this.prisma.stage.createMany({
-        data: stages.map((stage) => ({
-          ...stage,
+    for (const invoice of seed.invoices) {
+      const client = clientsByKey.get(invoice.clientKey);
+      if (!client) continue;
+      await this.prisma.invoice.create({
+        data: {
           tenantId,
-          pipelineId: created.id,
-        })),
+          clientId: client.id,
+          matterLabel: invoice.matterLabel,
+          responsibleLawyer: invoice.responsibleLawyer,
+          amount: invoice.amount,
+          currency: invoice.currency,
+          status: 'READY',
+          filePath: `demo/${invoice.idHint}.pdf`,
+          issuedDate: invoice.issuedDate,
+          dueDate: invoice.dueDate,
+          createdAt: invoice.createdAt,
+          extractedRaw: {
+            demoStatus: invoice.demoStatus,
+            invoiceId: invoice.idHint,
+          },
+        },
       });
-    }
-
-    // Keep New Sales stages up-to-date for existing tenants (idempotent).
-    if (newSales) {
-      await this.ensureNewSalesExtraStages(tenantId, newSales.id);
-    }
-
-    // Safety: ensure at least one default pipeline exists.
-    const desired = crmMode === 'B2C' ? b2c : newSales;
-    if (desired) {
-      await this.prisma.pipeline.updateMany({ where: { tenantId }, data: { isDefault: false } });
-      await this.prisma.pipeline.update({ where: { id: desired.id }, data: { isDefault: true } });
-    } else if (newSales) {
-      const defaultCount = await this.prisma.pipeline.count({ where: { tenantId, isDefault: true } });
-      if (defaultCount === 0) {
-        await this.prisma.pipeline.update({ where: { id: newSales.id }, data: { isDefault: true } });
-      }
     }
   }
 
@@ -275,119 +404,4 @@ export class BootstrapService {
     }
   }
 
-  private async ensureNewSalesExtraStages(tenantId: string, pipelineId: string) {
-    const stages = await this.prisma.stage.findMany({
-      where: { tenantId, pipelineId },
-      select: { id: true, name: true, position: true, status: true, probability: true },
-      orderBy: { position: 'asc' },
-    });
-    if (stages.length === 0) return;
-
-    const byName = new Map(stages.map((s) => [s.name, s]));
-
-    // Ensure "Contract" exists between "Verbal yes" and "Won".
-    const verbalYesPos = byName.get('Verbal yes')?.position;
-    const wonPos = byName.get('Won')?.position;
-    const existingContract = byName.get('Contract');
-
-    if (typeof verbalYesPos === 'number' && typeof wonPos === 'number') {
-      if (!existingContract) {
-        // Keep ordering stable by making room before "Won".
-        await this.prisma.stage.updateMany({
-          where: { tenantId, pipelineId, position: { gte: wonPos } },
-          data: { position: { increment: 1 } },
-        });
-        await this.prisma.stage.create({
-          data: {
-            tenantId,
-            pipelineId,
-            name: 'Contract',
-            status: 'OPEN',
-            probability: 0.95,
-            position: wonPos,
-          },
-        });
-      } else {
-        const patch: Partial<{ status: 'OPEN' | 'WON' | 'LOST'; probability: number }> = {};
-        if (existingContract.status !== 'OPEN') patch.status = 'OPEN';
-        if (existingContract.probability !== 0.95) patch.probability = 0.95;
-        if (Object.keys(patch).length > 0) {
-          await this.prisma.stage.update({ where: { id: existingContract.id }, data: patch });
-        }
-      }
-    }
-
-    // Re-read after potential position shifts to keep calculations accurate.
-    const refreshed = await this.prisma.stage.findMany({
-      where: { tenantId, pipelineId },
-      select: { id: true, name: true, position: true, status: true, probability: true },
-      orderBy: { position: 'asc' },
-    });
-    const refreshedByName = new Map(refreshed.map((s) => [s.name, s]));
-    const maxPos = refreshed.reduce((m, s) => Math.max(m, s.position), 0);
-    const lostPos = refreshedByName.get('Lost')?.position ?? maxPos;
-
-    // We want these stages after "Lost" and kept in order (Transfer Scheduled -> Paid).
-    let nextPos = maxPos + 1;
-
-    const ensureStage = async (opts: {
-      name: string;
-      status: 'OPEN' | 'WON' | 'LOST';
-      probability: number;
-      minPosition: number;
-    }) => {
-      const existing = refreshedByName.get(opts.name);
-      if (!existing) {
-        const position = Math.max(nextPos, opts.minPosition);
-        nextPos = position + 1;
-        const created = await this.prisma.stage.create({
-          data: {
-            tenantId,
-            pipelineId,
-            name: opts.name,
-            status: opts.status,
-            probability: opts.probability,
-            position,
-          },
-          select: { id: true, name: true, position: true, status: true, probability: true },
-        });
-        refreshedByName.set(opts.name, created);
-        return created;
-      }
-
-      const patch: Partial<{ position: number; status: 'OPEN' | 'WON' | 'LOST'; probability: number }> = {};
-      if (existing.position < opts.minPosition) {
-        patch.position = Math.max(nextPos, opts.minPosition);
-        nextPos = patch.position + 1;
-      }
-      if (existing.status !== opts.status) patch.status = opts.status;
-      if (existing.probability !== opts.probability) patch.probability = opts.probability;
-
-      if (Object.keys(patch).length > 0) {
-        const updated = await this.prisma.stage.update({
-          where: { id: existing.id },
-          data: patch,
-          select: { id: true, name: true, position: true, status: true, probability: true },
-        });
-        refreshedByName.set(opts.name, updated);
-        return updated;
-      }
-
-      return existing;
-    };
-
-    const transfer = await ensureStage({
-      name: 'Transfer Scheduled',
-      status: 'WON',
-      probability: 1.0,
-      minPosition: lostPos + 1,
-    });
-
-    await ensureStage({
-      name: 'Paid',
-      status: 'WON',
-      probability: 1.0,
-      minPosition: transfer.position + 1,
-    });
-  }
 }

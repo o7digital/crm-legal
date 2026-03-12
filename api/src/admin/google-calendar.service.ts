@@ -246,7 +246,7 @@ export class GoogleCalendarService {
     for (const connection of connections) {
       try {
         const accessToken = await this.getAccessToken(connection.refreshTokenCipher);
-        if (!task.dueDate) {
+        if (!task.dueDate || task.calendarSyncEnabled === false) {
           await this.deleteGoogleEvent(connection.calendarId, this.googleEventId(connection.userId, task.id), accessToken);
         } else {
           await this.upsertGoogleEvent(connection.calendarId, task, connection.userId, accessToken);
@@ -305,7 +305,7 @@ export class GoogleCalendarService {
 
     const accessToken = await this.getAccessToken(connection.refreshTokenCipher);
     const tasks = await this.prisma.task.findMany({
-      where: { tenantId: connection.tenantId },
+      where: { tenantId: connection.tenantId, calendarSyncEnabled: true },
       orderBy: [{ dueDate: 'asc' }, { createdAt: 'asc' }],
       include: TASK_SYNC_INCLUDE,
     });
@@ -363,7 +363,7 @@ export class GoogleCalendarService {
 
     return {
       id: eventId,
-      summary: task.title || 'CRM task',
+      summary: task.title || 'Echeance cabinet',
       description: this.buildEventDescription(task),
       start: { date: dueIso },
       end: { date: addDaysIso(dueIso, 1) },
@@ -379,12 +379,15 @@ export class GoogleCalendarService {
 
   private buildEventDescription(task: TaskForCalendar) {
     const details = [
-      'CRM task from o7 PulseCRM',
-      `Status: ${task.status}`,
+      'Echeance synchronisee depuis o7 Pulse Legal',
+      `Statut: ${task.status}`,
+      task.deadlineType ? `Type: ${task.deadlineType}` : '',
+      task.matterLabel ? `Dossier: ${task.matterLabel}` : '',
       task.client ? `Client: ${formatClientDisplayName(task.client)}` : '',
-      task.client?.email ? `Client email: ${task.client.email}` : '',
-      task.timeSpentHours ? `Hours spent: ${task.timeSpentHours.toString()}h` : '',
-      task.amount ? `Amount: ${(task.currency || 'USD').toUpperCase()} ${task.amount.toString()}` : '',
+      task.client?.email ? `Email client: ${task.client.email}` : '',
+      task.responsibleLawyer ? `Avocat responsable: ${task.responsibleLawyer}` : '',
+      task.timeSpentHours ? `Temps passe: ${task.timeSpentHours.toString()}h` : '',
+      task.amount ? `Montant: ${(task.currency || 'EUR').toUpperCase()} ${task.amount.toString()}` : '',
     ].filter(Boolean);
     return details.join('\n');
   }

@@ -92,8 +92,8 @@ export default function AdminCrmParametersPage() {
       <AppShell>
         <div className="mb-6">
           <p className="text-sm uppercase tracking-[0.15em] text-slate-400">{t('nav.admin')}</p>
-          <h1 className="text-3xl font-semibold">CRM</h1>
-          <p className="mt-2 text-sm text-slate-400">Configure B2B/B2C mode and default pipeline for this workspace.</p>
+          <h1 className="text-3xl font-semibold">{t('legal.admin.crmConfigTitle')}</h1>
+          <p className="mt-2 text-sm text-slate-400">{t('legal.admin.crmConfigSubtitle')}</p>
         </div>
 
         <div className="card p-6">
@@ -114,7 +114,9 @@ export default function AdminCrmParametersPage() {
                   <option value="B2B">{t('adminSubscriptions.crmModeB2B')}</option>
                   <option value="B2C">{t('adminSubscriptions.crmModeB2C')}</option>
                 </select>
-                <p className="mt-2 text-xs text-slate-500">B2C uses a dedicated pipeline (Lead → Qualified → Offer → Checkout → Won/Lost).</p>
+                <p className="mt-2 text-xs text-slate-500">
+                  En mode cabinet, le pipeline par defaut est Intake. Le mode B2C conserve son pipeline dedie.
+                </p>
               </div>
 
               <div>

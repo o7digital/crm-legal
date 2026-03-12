@@ -27,100 +27,100 @@ type ContractsUi = {
 
 const UI_BY_LANGUAGE_CORE: Record<'fr' | 'en' | 'es', ContractsUi> = {
   fr: {
-    heading: 'Contracts',
-    intro: 'Pack contractuel pret a personnaliser pour vos abonnements clients (MSA + RGPD + securite).',
+    heading: 'Documents juridiques',
+    intro: 'Bibliotheque de modeles juridiques prets pour la demo o7 Pulse Legal.',
     hint: "Astuce: completez les variables {{...}} puis exportez en PDF.",
     openLabel: 'Ouvrir',
     downloadLabel: 'Telecharger',
     pdfLabel: 'Generate PDF',
     variablesTitle: 'Variables principales a renseigner',
-    legalNote: 'Note: ces modeles sont operationnels mais doivent etre valides par votre conseil juridique avant signature.',
+    legalNote: 'Note: ces modeles de demonstration doivent etre valides par un avocat avant usage reel.',
     printError: 'Impossible d ouvrir la fenetre PDF. Autorisez les popups puis reessayez.',
     templates: [
       {
-        title: '01 - Contrat SaaS (MSA)',
-        description: 'Contrat commercial principal: abonnement, responsabilite, resiliation, signatures.',
+        title: '01 - Convention d honoraires',
+        description: 'Mandat principal client, honoraires, scope et modalites de facturation.',
         href: '/contracts/fr/01_master_service_agreement_template.md',
       },
       {
-        title: '02 - Annexe DPA / RGPD',
-        description: 'Clauses de sous-traitance de donnees personnelles (art. 28 RGPD).',
+        title: '02 - Lettre de mission',
+        description: 'Cadrage du dossier, objectifs, perimetre et points de vigilance.',
         href: '/contracts/fr/02_dpa_rgpd_template.md',
       },
       {
-        title: '03 - Annexe securite',
-        description: 'Mesures techniques et organisationnelles (TOMs).',
+        title: '03 - Procuration / pouvoir',
+        description: 'Autorisation de representation, depot et signature procedurale.',
         href: '/contracts/fr/03_annexe_securite_template.md',
       },
       {
-        title: '04 - Annexe sous-traitants',
-        description: 'Liste des sous-traitants ulterieurs (Stripe, hosting, Mailcow, etc.).',
+        title: '04 - Mise en demeure / memo',
+        description: 'Support de precontentieux, formal notice et synthese juridique.',
         href: '/contracts/fr/04_annexe_sous_traitants_template.md',
       },
     ],
   },
   en: {
-    heading: 'Contracts',
-    intro: 'Contract pack ready to customize for your subscriptions (MSA + GDPR + security).',
+    heading: 'Legal documents',
+    intro: 'Reusable legal-document pack for the o7 Pulse Legal demo.',
     hint: 'Tip: fill {{...}} placeholders, then export to PDF.',
     openLabel: 'Open',
     downloadLabel: 'Download',
     pdfLabel: 'Generate PDF',
     variablesTitle: 'Main variables to fill',
-    legalNote: 'Legal note: templates are operational but must be validated by legal counsel before signature.',
+    legalNote: 'Legal note: demo templates must be validated by counsel before real-life use.',
     printError: 'Unable to open PDF window. Enable popups and retry.',
     templates: [
       {
-        title: '01 - SaaS Agreement (MSA)',
-        description: 'Main commercial agreement: subscription, liability, termination, signatures.',
+        title: '01 - Fee agreement',
+        description: 'Core engagement terms, fees, billing and scope of services.',
         href: '/contracts/en/01_master_service_agreement_template.md',
       },
       {
-        title: '02 - DPA Annex (GDPR)',
-        description: 'Data processing clauses (GDPR Article 28).',
+        title: '02 - Engagement letter',
+        description: 'Matter scope, objectives and legal work assumptions.',
         href: '/contracts/en/02_dpa_rgpd_template.md',
       },
       {
-        title: '03 - Security Annex',
-        description: 'Technical and organizational security measures (TOMs).',
+        title: '03 - Power of attorney',
+        description: 'Authority to file, represent and sign on behalf of the client.',
         href: '/contracts/en/03_annexe_securite_template.md',
       },
       {
-        title: '04 - Sub-processor Annex',
-        description: 'List of subprocessors (Stripe, hosting, Mailcow, etc.).',
+        title: '04 - Formal notice / legal memo',
+        description: 'Pre-litigation notice and structured legal analysis support.',
         href: '/contracts/en/04_annexe_sous_traitants_template.md',
       },
     ],
   },
   es: {
-    heading: 'Contratos',
-    intro: 'Pack contractual listo para personalizar en tus suscripciones (MSA + RGPD + seguridad).',
+    heading: 'Documentos legales',
+    intro: 'Biblioteca de plantillas legales para la demo o7 Pulse Legal.',
     hint: 'Tip: completa las variables {{...}} y luego exporta a PDF.',
     openLabel: 'Abrir',
     downloadLabel: 'Descargar',
     pdfLabel: 'Generate PDF',
     variablesTitle: 'Variables principales a completar',
-    legalNote: 'Nota legal: estas plantillas deben ser validadas por asesoria legal antes de firma.',
+    legalNote: 'Nota legal: estas plantillas demo deben ser validadas por asesoria juridica antes de uso real.',
     printError: 'No se pudo abrir la ventana PDF. Habilita popups y vuelve a intentar.',
     templates: [
       {
-        title: '01 - Contrato SaaS (MSA)',
-        description: 'Contrato principal: suscripcion, responsabilidad, terminacion y firmas.',
+        title: '01 - Hoja de honorarios',
+        description: 'Mandato principal, honorarios, alcance y facturacion.',
         href: '/contracts/es/01_master_service_agreement_template.md',
       },
       {
-        title: '02 - Anexo DPA / RGPD',
-        description: 'Clausulas de tratamiento de datos (art. 28 RGPD).',
+        title: '02 - Carta de encargo',
+        description: 'Alcance del asunto, objetivos y perimetro juridico.',
         href: '/contracts/es/02_dpa_rgpd_template.md',
       },
       {
-        title: '03 - Anexo de seguridad',
-        description: 'Medidas tecnicas y organizativas de seguridad.',
+        title: '03 - Poder de representacion',
+        description: 'Autorizacion para representar, presentar y firmar.',
         href: '/contracts/es/03_annexe_securite_template.md',
       },
       {
-        title: '04 - Anexo de subencargados',
-        description: 'Listado de subencargados (Stripe, hosting, Mailcow, etc.).',
+        title: '04 - Requerimiento / memo',
+        description: 'Precontentioso, requerimiento formal y memo juridico.',
         href: '/contracts/es/04_annexe_sous_traitants_template.md',
       },
     ],
@@ -245,14 +245,14 @@ export default function AdminContractsPage() {
         <div className="card mt-6 p-5">
           <p className="text-sm font-semibold text-slate-100">{ui.variablesTitle}</p>
           <div className="mt-3 grid gap-2 text-xs text-slate-300 md:grid-cols-2">
-            <p className="font-mono">{'{{customer_legal_name}}'}</p>
-            <p className="font-mono">{'{{customer_contact_email}}'}</p>
-            <p className="font-mono">{'{{plan_name}}'}</p>
-            <p className="font-mono">{'{{subscription_price}}'}</p>
-            <p className="font-mono">{'{{billing_cycle}}'}</p>
-            <p className="font-mono">{'{{service_start_date}}'}</p>
-            <p className="font-mono">{'{{governing_law}}'}</p>
-            <p className="font-mono">{'{{jurisdiction}}'}</p>
+            <p className="font-mono">{'{{client_name}}'}</p>
+            <p className="font-mono">{'{{client_address}}'}</p>
+            <p className="font-mono">{'{{matter_reference}}'}</p>
+            <p className="font-mono">{'{{lawyer_name}}'}</p>
+            <p className="font-mono">{'{{bar_number}}'}</p>
+            <p className="font-mono">{'{{fee_amount}}'}</p>
+            <p className="font-mono">{'{{court_name}}'}</p>
+            <p className="font-mono">{'{{hearing_date}}'}</p>
           </div>
           <p className="mt-4 text-xs text-slate-500">{ui.legalNote}</p>
           {pdfError ? <p className="mt-3 text-xs text-amber-300">{pdfError}</p> : null}

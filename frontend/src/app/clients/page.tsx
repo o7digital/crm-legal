@@ -8,17 +8,21 @@ import { useApi, useAuth } from '../../contexts/AuthContext';
 import { useI18n } from '../../contexts/I18nContext';
 import { CLIENT_FUNCTION_OPTIONS, getClientDisplayName } from '@/lib/clients';
 import { detectCsvDelimiter, normalizeCsvHeader, parseCsv } from '@/lib/csv';
+import { LEGAL_LAWYERS, LEGAL_PRACTICE_AREAS, getLegalContactTypeLabel, getLegalPracticeAreaLabel } from '@/lib/legalDemo';
+import { getLanguageLocale } from '@/lib/locale';
 
 type Client = {
   id: string;
   firstName?: string | null;
   name: string;
   function?: string | null;
+  responsibleLawyer?: string | null;
   companySector?: string | null;
+  source?: string | null;
+  gdprConsent?: boolean;
   email?: string;
   phone?: string;
   company?: string;
-  website?: string;
   address?: string;
   taxId?: string;
   notes?: string;
@@ -30,11 +34,13 @@ type ClientDetails = {
   firstName?: string | null;
   name: string;
   function?: string | null;
+  responsibleLawyer?: string | null;
   companySector?: string | null;
+  source?: string | null;
+  gdprConsent?: boolean;
   email?: string | null;
   phone?: string | null;
   company?: string | null;
-  website?: string | null;
   address?: string | null;
   taxId?: string | null;
   notes?: string | null;
@@ -46,17 +52,25 @@ type ClientCreatePayload = {
   firstName?: string;
   name: string;
   function?: string;
+  responsibleLawyer?: string;
   companySector?: string;
+  source?: string;
+  gdprConsent?: boolean;
   email?: string;
   phone?: string;
   company?: string;
-  website?: string;
   address?: string;
   taxId?: string;
   notes?: string;
 };
 
 type ClientImportItem = { row: number; payload: ClientCreatePayload };
+
+type DealSummary = {
+  id: string;
+  title: string;
+  clientId?: string | null;
+};
 
 function toOptionalTrimmed(value: string): string | undefined {
   const trimmed = value.trim();
@@ -103,9 +117,10 @@ function ClientsPageContent() {
   const api = useApi(token);
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { t } = useI18n();
+  const { language, t } = useI18n();
   const detailsClientId = searchParams.get('clientId');
   const [clients, setClients] = useState<Client[]>([]);
+  const [deals, setDeals] = useState<DealSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
@@ -119,11 +134,13 @@ function ClientsPageContent() {
     firstName: string;
     name: string;
     clientFunction: string;
+    responsibleLawyer: string;
     companySector: string;
+    source: string;
+    gdprConsent: boolean;
     email: string;
     company: string;
     phone: string;
-    website: string;
     taxId: string;
     address: string;
     notes: string;
@@ -131,11 +148,13 @@ function ClientsPageContent() {
     firstName: '',
     name: '',
     clientFunction: '',
+    responsibleLawyer: '',
     companySector: '',
+    source: '',
+    gdprConsent: false,
     email: '',
     company: '',
     phone: '',
-    website: '',
     taxId: '',
     address: '',
     notes: '',
@@ -161,8 +180,11 @@ function ClientsPageContent() {
 
   const fetchClients = useCallback(() => {
     setActionMessage(null);
-    api<Client[]>('/clients')
-      .then(setClients)
+    Promise.all([api<Client[]>('/clients'), api<DealSummary[]>('/deals')])
+      .then(([clientData, dealData]) => {
+        setClients(clientData);
+        setDeals(dealData);
+      })
       .catch((err: Error) => setError(err.message))
       .finally(() => setLoading(false));
   }, [api]);
@@ -214,6 +236,17 @@ function ClientsPageContent() {
     return detailsClient ? getClientDisplayName(detailsClient) : t('clients.details.section');
   }, [detailsClient, t]);
 
+  const clientMatterMap = useMemo(() => {
+    const map = new Map<string, DealSummary[]>();
+    for (const deal of deals) {
+      if (!deal.clientId) continue;
+      const current = map.get(deal.clientId) || [];
+      current.push(deal);
+      map.set(deal.clientId, current);
+    }
+    return map;
+  }, [deals]);
+
   const closeDetails = useCallback(() => {
     if (detailsSaving) return;
     router.push('/clients');
@@ -231,11 +264,13 @@ function ClientsPageContent() {
           firstName: data.firstName ?? '',
           name: data.name ?? '',
           clientFunction: data.function ?? '',
+          responsibleLawyer: data.responsibleLawyer ?? '',
           companySector: data.companySector ?? '',
+          source: data.source ?? '',
+          gdprConsent: Boolean(data.gdprConsent),
           email: data.email ?? '',
           company: data.company ?? '',
           phone: data.phone ?? '',
-          website: data.website ?? '',
           taxId: data.taxId ?? '',
           address: data.address ?? '',
           notes: data.notes ?? '',
@@ -277,11 +312,13 @@ function ClientsPageContent() {
           firstName: toOptionalTrimmed(detailsForm.firstName),
           name: nextName,
           function: toOptionalTrimmed(detailsForm.clientFunction),
+          responsibleLawyer: toOptionalTrimmed(detailsForm.responsibleLawyer),
           companySector: toOptionalTrimmed(detailsForm.companySector),
+          source: toOptionalTrimmed(detailsForm.source),
+          gdprConsent: detailsForm.gdprConsent,
           email: toOptionalTrimmed(detailsForm.email),
           company: toOptionalTrimmed(detailsForm.company),
           phone: toOptionalTrimmed(detailsForm.phone),
-          website: toOptionalTrimmed(detailsForm.website),
           taxId: toOptionalTrimmed(detailsForm.taxId),
           address: toOptionalTrimmed(detailsForm.address),
           notes: toOptionalTrimmed(detailsForm.notes),
@@ -350,18 +387,36 @@ function ClientsPageContent() {
       nomcomplet: 'name',
 
       function: 'function',
+      contacttype: 'function',
+      typecontact: 'function',
       role: 'function',
       title: 'function',
       position: 'function',
       fonction: 'function',
 
+      responsiblelawyer: 'responsibleLawyer',
+      lawyer: 'responsibleLawyer',
+      avocatresponsable: 'responsibleLawyer',
+
       companysector: 'companySector',
+      practicearea: 'companySector',
+      mainpracticearea: 'companySector',
+      domaineprincipal: 'companySector',
       sector: 'companySector',
       industry: 'companySector',
       secteur: 'companySector',
       secteurdactivite: 'companySector',
       secteuractivite: 'companySector',
       companyindustry: 'companySector',
+
+      source: 'source',
+      origin: 'source',
+      provenance: 'source',
+
+      gdprconsent: 'gdprConsent',
+      consent: 'gdprConsent',
+      rgpd: 'gdprConsent',
+      gdpr: 'gdprConsent',
 
       email: 'email',
       mail: 'email',
@@ -377,11 +432,6 @@ function ClientsPageContent() {
       societe: 'company',
       organization: 'company',
       organisation: 'company',
-
-      website: 'website',
-      web: 'website',
-      url: 'website',
-      site: 'website',
 
       address: 'address',
       adresse: 'address',
@@ -413,7 +463,11 @@ function ClientsPageContent() {
         if (!fieldKey) continue;
         const value = (row[c] ?? '').trim();
         if (!value) continue;
-        (payload as Record<string, string>)[fieldKey] = value;
+        if (fieldKey === 'gdprConsent') {
+          payload.gdprConsent = ['1', 'true', 'yes', 'oui'].includes(value.toLowerCase());
+          continue;
+        }
+        (payload as Record<string, string | boolean>)[fieldKey] = value;
       }
 
       if (!payload.name && payload.firstName) {
@@ -525,7 +579,7 @@ function ClientsPageContent() {
         {clients.map((client) => (
           <div
             key={client.id}
-            className="card flex cursor-pointer flex-col gap-2 p-4 transition hover:bg-white/5 sm:flex-row sm:items-center sm:justify-between"
+            className="card flex cursor-pointer flex-col gap-3 p-4 transition hover:bg-white/5 sm:flex-row sm:items-center sm:justify-between"
             role="button"
             tabIndex={0}
             onClick={() => router.push(`/clients?clientId=${encodeURIComponent(client.id)}`)}
@@ -537,14 +591,32 @@ function ClientsPageContent() {
             }}
           >
             <div>
-              <p className="text-lg font-semibold">{getClientDisplayName(client)}</p>
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="text-lg font-semibold">{getClientDisplayName(client)}</p>
+                {client.function ? (
+                  <span className="rounded-full border border-cyan-400/20 bg-cyan-500/10 px-2 py-0.5 text-[11px] text-cyan-100">
+                    {getLegalContactTypeLabel(t, client.function)}
+                  </span>
+                ) : null}
+                {client.gdprConsent ? (
+                  <span className="rounded-full border border-emerald-400/20 bg-emerald-500/10 px-2 py-0.5 text-[11px] text-emerald-100">
+                    {t('legal.form.gdprShort')}
+                  </span>
+                ) : null}
+              </div>
               <p className="text-sm text-slate-400">
-                {client.email || '—'} · {client.company || t('clients.noCompany')}
-                {client.companySector ? ` · ${client.companySector}` : ''}
-                {client.function ? ` · ${client.function}` : ''}
-                {client.taxId ? ` · ${t('clients.taxId')}: ${client.taxId}` : ''}
+                {client.company || t('clients.noCompany')}
+                {client.companySector ? ` · ${getLegalPracticeAreaLabel(t, client.companySector)}` : ''}
+                {client.responsibleLawyer ? ` · ${client.responsibleLawyer}` : ''}
               </p>
-              {client.website ? <p className="text-xs text-slate-500">{client.website}</p> : null}
+              <p className="text-xs text-slate-500">
+                {client.email || '—'}
+                {client.phone ? ` · ${client.phone}` : ''}
+                {client.taxId ? ` · ${t('clients.taxId')}: ${client.taxId}` : ''}
+                {clientMatterMap.get(client.id)?.length
+                  ? ` · ${t('legal.form.matterCount', { count: clientMatterMap.get(client.id)?.length ?? 0 })}`
+                  : ''}
+              </p>
             </div>
             <div className="flex gap-2">
               <button
@@ -805,18 +877,48 @@ function ClientsPageContent() {
                         <option value="">{t('clients.selectFunction')}</option>
                         {CLIENT_FUNCTION_OPTIONS.map((opt) => (
                           <option key={opt} value={opt}>
-                            {opt}
+                            {getLegalContactTypeLabel(t, opt)}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="block text-sm text-slate-300">
+                      {t('legal.tasks.form.responsibleLawyer')}
+                      <select
+                        className="mt-2 w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm"
+                        value={detailsForm.responsibleLawyer}
+                        onChange={(e) => setDetailsForm((prev) => ({ ...prev, responsibleLawyer: e.target.value }))}
+                      >
+                        <option value="">{t('legal.form.selectLawyer')}</option>
+                        {LEGAL_LAWYERS.map((lawyer) => (
+                          <option key={lawyer} value={lawyer}>
+                            {lawyer}
                           </option>
                         ))}
                       </select>
                     </label>
                     <label className="block text-sm text-slate-300">
                       {t('field.companySector')}
-                      <input
+                      <select
                         className="mt-2 w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm"
                         value={detailsForm.companySector}
                         onChange={(e) => setDetailsForm((prev) => ({ ...prev, companySector: e.target.value }))}
-                        placeholder={t('clients.companySectorPlaceholder')}
+                      >
+                        <option value="">{t('clients.companySectorPlaceholder')}</option>
+                        {LEGAL_PRACTICE_AREAS.map((area) => (
+                          <option key={area} value={area}>
+                            {getLegalPracticeAreaLabel(t, area)}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="block text-sm text-slate-300">
+                      {t('legal.form.source')}
+                      <input
+                        className="mt-2 w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm"
+                        value={detailsForm.source}
+                        onChange={(e) => setDetailsForm((prev) => ({ ...prev, source: e.target.value }))}
+                        placeholder="Referral, conference, existing client, inbound..."
                       />
                     </label>
                     <label className="block text-sm text-slate-300">
@@ -830,15 +932,6 @@ function ClientsPageContent() {
                       />
                     </label>
                     <label className="block text-sm text-slate-300">
-                      {t('field.company')}
-                      <input
-                        className="mt-2 w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm"
-                        value={detailsForm.company}
-                        onChange={(e) => setDetailsForm((prev) => ({ ...prev, company: e.target.value }))}
-                        autoComplete="organization"
-                      />
-                    </label>
-                    <label className="block text-sm text-slate-300">
                       {t('field.phone')}
                       <input
                         className="mt-2 w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm"
@@ -848,13 +941,12 @@ function ClientsPageContent() {
                       />
                     </label>
                     <label className="block text-sm text-slate-300">
-                      {t('field.website')}
+                      {t('field.company')}
                       <input
                         className="mt-2 w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm"
-                        value={detailsForm.website}
-                        onChange={(e) => setDetailsForm((prev) => ({ ...prev, website: e.target.value }))}
-                        placeholder="https://example.com"
-                        autoComplete="url"
+                        value={detailsForm.company}
+                        onChange={(e) => setDetailsForm((prev) => ({ ...prev, company: e.target.value }))}
+                        autoComplete="organization"
                       />
                     </label>
                     <label className="block text-sm text-slate-300">
@@ -865,7 +957,15 @@ function ClientsPageContent() {
                         onChange={(e) => setDetailsForm((prev) => ({ ...prev, taxId: e.target.value }))}
                       />
                     </label>
-                    <div />
+                    <label className="flex items-center gap-3 rounded-lg border border-white/10 bg-white/5 px-4 py-3 text-sm text-slate-300">
+                      <input
+                        type="checkbox"
+                        checked={detailsForm.gdprConsent}
+                        onChange={(e) => setDetailsForm((prev) => ({ ...prev, gdprConsent: e.target.checked }))}
+                        className="h-4 w-4 rounded border-white/20 bg-slate-900"
+                      />
+                      {t('legal.form.gdprConsent')}
+                    </label>
                     <label className="block text-sm text-slate-300 md:col-span-2">
                       {t('field.address')}
                       <textarea
@@ -885,15 +985,31 @@ function ClientsPageContent() {
                         rows={4}
                       />
                     </label>
+                    <div className="rounded-xl border border-white/10 bg-white/5 p-4 md:col-span-2">
+                      <p className="text-sm font-semibold text-slate-100">{t('legal.form.linkedMatters')}</p>
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        {(clientMatterMap.get(detailsClient.id) || []).map((deal) => (
+                          <span
+                            key={deal.id}
+                            className="rounded-full border border-white/10 bg-slate-950/40 px-3 py-1 text-xs text-slate-200"
+                          >
+                            {deal.title}
+                          </span>
+                        ))}
+                        {(clientMatterMap.get(detailsClient.id) || []).length === 0 ? (
+                          <p className="text-xs text-slate-500">{t('legal.form.noLinkedMatters')}</p>
+                        ) : null}
+                      </div>
+                    </div>
                   </div>
 
                   <div className="flex items-center justify-between gap-2">
                     <div className="text-xs text-slate-500">
                       <p>
-                        {t('common.created')}: {new Date(detailsClient.createdAt).toLocaleString()}
+                        {t('common.created')}: {new Date(detailsClient.createdAt).toLocaleString(getLanguageLocale(language))}
                       </p>
                       <p>
-                        {t('common.updated')}: {new Date(detailsClient.updatedAt).toLocaleString()}
+                        {t('common.updated')}: {new Date(detailsClient.updatedAt).toLocaleString(getLanguageLocale(language))}
                       </p>
                     </div>
                     <div className="flex items-center gap-2">
@@ -930,11 +1046,13 @@ function ClientForm({ onSubmit }: { onSubmit: (payload: Partial<Client>) => Prom
   const [firstName, setFirstName] = useState('');
   const [name, setName] = useState('');
   const [clientFunction, setClientFunction] = useState('');
+  const [responsibleLawyer, setResponsibleLawyer] = useState('');
   const [companySector, setCompanySector] = useState('');
+  const [source, setSource] = useState('');
+  const [gdprConsent, setGdprConsent] = useState(true);
   const [email, setEmail] = useState('');
   const [company, setCompany] = useState('');
   const [phone, setPhone] = useState('');
-  const [website, setWebsite] = useState('');
   const [address, setAddress] = useState('');
   const [taxId, setTaxId] = useState('');
   const [notes, setNotes] = useState('');
@@ -955,11 +1073,13 @@ function ClientForm({ onSubmit }: { onSubmit: (payload: Partial<Client>) => Prom
         firstName: optional(firstName),
         name: name.trim(),
         function: optional(clientFunction),
+        responsibleLawyer: optional(responsibleLawyer),
         companySector: optional(companySector),
+        source: optional(source),
+        gdprConsent,
         email: optional(email),
         company: optional(company),
         phone: optional(phone),
-        website: optional(website),
         address: optional(address),
         taxId: optional(taxId),
         notes: optional(notes),
@@ -967,11 +1087,13 @@ function ClientForm({ onSubmit }: { onSubmit: (payload: Partial<Client>) => Prom
       setFirstName('');
       setName('');
       setClientFunction('');
+      setResponsibleLawyer('');
       setCompanySector('');
+      setSource('');
+      setGdprConsent(true);
       setEmail('');
       setCompany('');
       setPhone('');
-      setWebsite('');
       setAddress('');
       setTaxId('');
       setNotes('');
@@ -1014,18 +1136,48 @@ function ClientForm({ onSubmit }: { onSubmit: (payload: Partial<Client>) => Prom
           <option value="">{t('clients.selectFunction')}</option>
           {CLIENT_FUNCTION_OPTIONS.map((opt) => (
             <option key={opt} value={opt}>
-              {opt}
+              {getLegalContactTypeLabel(t, opt)}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div>
+        <label className="text-sm text-slate-300">{t('legal.tasks.form.responsibleLawyer')}</label>
+        <select
+          value={responsibleLawyer}
+          onChange={(e) => setResponsibleLawyer(e.target.value)}
+          className="mt-1 w-full rounded-lg bg-white/5 px-3 py-2 text-sm outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400"
+        >
+          <option value="">{t('legal.form.selectLawyer')}</option>
+          {LEGAL_LAWYERS.map((lawyer) => (
+            <option key={lawyer} value={lawyer}>
+              {lawyer}
             </option>
           ))}
         </select>
       </div>
       <div>
         <label className="text-sm text-slate-300">{t('field.companySector')}</label>
-        <input
+        <select
           value={companySector}
           onChange={(e) => setCompanySector(e.target.value)}
           className="mt-1 w-full rounded-lg bg-white/5 px-3 py-2 text-sm outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400"
-          placeholder={t('clients.companySectorPlaceholder')}
+        >
+          <option value="">{t('clients.companySectorPlaceholder')}</option>
+          {LEGAL_PRACTICE_AREAS.map((area) => (
+            <option key={area} value={area}>
+              {getLegalPracticeAreaLabel(t, area)}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div>
+        <label className="text-sm text-slate-300">{t('legal.form.source')}</label>
+        <input
+          value={source}
+          onChange={(e) => setSource(e.target.value)}
+          className="mt-1 w-full rounded-lg bg-white/5 px-3 py-2 text-sm outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400"
+          placeholder="Referral, inbound, conference..."
         />
       </div>
       <div>
@@ -1084,16 +1236,6 @@ function ClientForm({ onSubmit }: { onSubmit: (payload: Partial<Client>) => Prom
         />
       </div>
       <div>
-        <label className="text-sm text-slate-300">{t('field.website')}</label>
-        <input
-          value={website}
-          onChange={(e) => setWebsite(e.target.value)}
-          className="mt-1 w-full rounded-lg bg-white/5 px-3 py-2 text-sm outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400"
-          placeholder="https://example.com"
-          autoComplete="url"
-        />
-      </div>
-      <div>
         <label className="text-sm text-slate-300">{t('field.taxId')}</label>
         <input
           value={taxId}
@@ -1101,6 +1243,15 @@ function ClientForm({ onSubmit }: { onSubmit: (payload: Partial<Client>) => Prom
           className="mt-1 w-full rounded-lg bg-white/5 px-3 py-2 text-sm outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400"
         />
       </div>
+      <label className="md:col-span-2 flex items-center gap-3 rounded-lg border border-white/10 bg-white/5 px-4 py-3 text-sm text-slate-300">
+        <input
+          type="checkbox"
+          checked={gdprConsent}
+          onChange={(e) => setGdprConsent(e.target.checked)}
+          className="h-4 w-4 rounded border-white/20 bg-slate-900"
+        />
+        {t('legal.form.gdprConsent')}
+      </label>
       <div className="md:col-span-2">
         <label className="text-sm text-slate-300">{t('field.address')}</label>
         <textarea

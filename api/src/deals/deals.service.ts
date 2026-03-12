@@ -26,6 +26,7 @@ type DealSchemaCaps = {
   hasOwnerId: boolean;
   hasProductTables: boolean;
   hasProposalFilePath: boolean;
+  hasLegalFields: boolean;
 };
 
 @Injectable()
@@ -46,7 +47,17 @@ export class DealsService {
         FROM information_schema.columns
         WHERE table_schema = 'public'
           AND table_name = 'Deal'
-          AND column_name IN ('clientId', 'ownerId', 'proposalFilePath')
+          AND column_name IN (
+            'clientId',
+            'ownerId',
+            'proposalFilePath',
+            'matterReference',
+            'matterType',
+            'jurisdiction',
+            'responsibleLawyer',
+            'riskLevel',
+            'aiStatus'
+          )
       `,
       this.prisma.$queryRaw<Array<{ table_name: string }>>`
         SELECT table_name
@@ -59,9 +70,11 @@ export class DealsService {
     const hasClientId = dealColumns.some((c) => c.column_name === 'clientId');
     const hasOwnerId = dealColumns.some((c) => c.column_name === 'ownerId');
     const hasProposalFilePath = dealColumns.some((c) => c.column_name === 'proposalFilePath');
+    const hasLegalFields = ['matterReference', 'matterType', 'jurisdiction', 'responsibleLawyer', 'riskLevel', 'aiStatus']
+      .every((column) => dealColumns.some((c) => c.column_name === column));
     const hasProductTables = tables.some((t) => t.table_name === 'Product') && tables.some((t) => t.table_name === 'DealItem');
 
-    const caps = { hasClientId, hasOwnerId, hasProductTables, hasProposalFilePath };
+    const caps = { hasClientId, hasOwnerId, hasProductTables, hasProposalFilePath, hasLegalFields };
     this.schemaCache = { checkedAt: now, caps };
     return caps;
   }
@@ -77,6 +90,14 @@ export class DealsService {
     }
     if (caps.hasProposalFilePath) {
       select.proposalFilePath = true;
+    }
+    if (caps.hasLegalFields) {
+      select.matterReference = true;
+      select.matterType = true;
+      select.jurisdiction = true;
+      select.responsibleLawyer = true;
+      select.riskLevel = true;
+      select.aiStatus = true;
     }
     if (caps.hasProductTables) {
       select.items = { include: { product: true } };
@@ -163,6 +184,16 @@ export class DealsService {
       const deal = await tx.deal.create({
         data: {
           title: dto.title,
+          ...(caps.hasLegalFields
+            ? {
+                matterReference: dto.matterReference,
+                matterType: dto.matterType,
+                jurisdiction: dto.jurisdiction,
+                responsibleLawyer: dto.responsibleLawyer,
+                riskLevel: dto.riskLevel,
+                aiStatus: dto.aiStatus,
+              }
+            : {}),
           value: dto.value,
           currency: (dto.currency ?? 'USD').toUpperCase(),
           expectedCloseDate: dto.expectedCloseDate ? new Date(dto.expectedCloseDate) : undefined,
@@ -244,6 +275,16 @@ export class DealsService {
 
     const data: Prisma.DealUpdateInput = {
       title: dto.title,
+      ...(caps.hasLegalFields
+        ? {
+            matterReference: dto.matterReference,
+            matterType: dto.matterType,
+            jurisdiction: dto.jurisdiction,
+            responsibleLawyer: dto.responsibleLawyer,
+            riskLevel: dto.riskLevel,
+            aiStatus: dto.aiStatus,
+          }
+        : {}),
       value: dto.value,
       currency: dto.currency ? dto.currency.toUpperCase() : undefined,
       expectedCloseDate: dto.expectedCloseDate ? new Date(dto.expectedCloseDate) : undefined,

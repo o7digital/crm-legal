@@ -14,8 +14,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "o7 PulseCRM Dashboard",
-  description: "Lightweight SaaS-ready CRM dashboard MVP",
+  title: "o7 Pulse Legal",
+  description: "Demo CRM juridique premium pour cabinets d avocats et directions juridiques",
 };
 
 export default function RootLayout({
@@ -24,7 +24,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
+    <html lang="fr">
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased`}
       >

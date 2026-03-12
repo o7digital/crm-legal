@@ -18,6 +18,11 @@ export class TasksService {
       data: {
         title: dto.title,
         status: dto.status,
+        deadlineType: dto.deadlineType,
+        priority: dto.priority,
+        responsibleLawyer: dto.responsibleLawyer,
+        matterLabel: dto.matterLabel,
+        calendarSyncEnabled: dto.calendarSyncEnabled ?? true,
         dueDate: dto.dueDate ? new Date(dto.dueDate) : undefined,
         timeSpentHours: dto.timeSpentHours,
         amount: dto.amount,
@@ -35,7 +40,11 @@ export class TasksService {
         },
       },
     });
-    void this.googleCalendarService.syncTaskChange(task);
+    if (task.calendarSyncEnabled === false) {
+      void this.googleCalendarService.removeTaskFromCalendars(task.id, user.tenantId);
+    } else {
+      void this.googleCalendarService.syncTaskChange(task);
+    }
     return task;
   }
 
@@ -69,7 +78,11 @@ export class TasksService {
         },
       },
     });
-    void this.googleCalendarService.syncTaskChange(task);
+    if (task.calendarSyncEnabled === false) {
+      void this.googleCalendarService.removeTaskFromCalendars(task.id, user.tenantId);
+    } else {
+      void this.googleCalendarService.syncTaskChange(task);
+    }
     return task;
   }
 

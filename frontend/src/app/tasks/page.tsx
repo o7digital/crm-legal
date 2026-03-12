@@ -1,6 +1,6 @@
 'use client';
 
-import { FormEvent, useCallback, useEffect, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import { AppShell } from '../../components/AppShell';
 import { Guard } from '../../components/Guard';
 import { useApi, useAuth } from '../../contexts/AuthContext';
@@ -8,11 +8,25 @@ import { getClientDisplayName } from '@/lib/clients';
 import { useI18n } from '../../contexts/I18nContext';
 import { CalendarSyncCard } from '@/components/CalendarSyncCard';
 import { TaskCalendarActions } from '@/components/TaskCalendarActions';
+import {
+  LEGAL_DEADLINE_TYPES,
+  LEGAL_LAWYERS,
+  LEGAL_PRIORITY_OPTIONS,
+  getLegalDeadlineTypeLabel,
+  getLegalPriorityLabel,
+  getPriorityTone,
+} from '@/lib/legalDemo';
+import { formatDateForLanguage } from '@/lib/locale';
 
 type Task = {
   id: string;
   title: string;
   status: string;
+  deadlineType?: string | null;
+  priority?: string | null;
+  responsibleLawyer?: string | null;
+  matterLabel?: string | null;
+  calendarSyncEnabled?: boolean;
   dueDate?: string;
   amount?: number | string | null;
   currency?: string;
@@ -21,12 +35,21 @@ type Task = {
 };
 
 type Client = { id: string; firstName?: string | null; name: string };
-type TaskInput = { title: string; clientId: string; dueDate?: string; amount?: number; currency?: string };
+type TaskInput = {
+  title: string;
+  clientId: string;
+  matterLabel?: string;
+  deadlineType?: string;
+  dueDate?: string;
+  priority?: string;
+  responsibleLawyer?: string;
+  calendarSyncEnabled?: boolean;
+};
 
 export default function TasksPage() {
   const { token, user } = useAuth();
   const api = useApi(token);
-  const { t } = useI18n();
+  const { language, t } = useI18n();
   const [tasks, setTasks] = useState<Task[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
   const [loading, setLoading] = useState(true);
@@ -59,6 +82,45 @@ export default function TasksPage() {
     setTasks((prev) => prev.filter((t) => t.id !== taskId));
   };
 
+  const upcomingHearings = useMemo(
+    () =>
+      tasks.filter((task) => {
+        if (!task.dueDate || task.status === 'DONE') return false;
+        const due = new Date(task.dueDate);
+        if (Number.isNaN(due.getTime())) return false;
+        const diffDays = Math.ceil((due.getTime() - Date.now()) / 86_400_000);
+        return diffDays >= 0 && diffDays <= 14 && String(task.deadlineType || '').toLowerCase().includes('aud');
+      }).length,
+    [tasks],
+  );
+
+  const deadlinesThisWeek = useMemo(
+    () =>
+      tasks.filter((task) => {
+        if (!task.dueDate || task.status === 'DONE') return false;
+        const due = new Date(task.dueDate);
+        if (Number.isNaN(due.getTime())) return false;
+        const diffDays = Math.ceil((due.getTime() - Date.now()) / 86_400_000);
+        return diffDays >= 0 && diffDays <= 7;
+      }).length,
+    [tasks],
+  );
+
+  const pendingReviews = useMemo(
+    () =>
+      tasks.filter(
+        (task) =>
+          task.status !== 'DONE' &&
+          ['review', 'document', 'revue'].some((token) => String(task.deadlineType || '').toLowerCase().includes(token)),
+      ).length,
+    [tasks],
+  );
+
+  const syncedDeadlines = useMemo(
+    () => tasks.filter((task) => task.calendarSyncEnabled !== false && task.dueDate).length,
+    [tasks],
+  );
+
   return (
     <Guard>
       <AppShell>
@@ -66,7 +128,15 @@ export default function TasksPage() {
           <div>
             <p className="text-sm uppercase tracking-[0.15em] text-slate-400">{t('tasks.section')}</p>
             <h1 className="text-3xl font-semibold">{t('nav.tasks')}</h1>
+            <p className="mt-1 text-sm text-slate-400">{t('legal.tasks.subtitle')}</p>
           </div>
+        </div>
+
+        <div className="grid gap-4 md:grid-cols-4">
+          <MetricCard title={t('legal.tasks.kpi.upcomingHearings')} value={upcomingHearings} />
+          <MetricCard title={t('legal.tasks.kpi.weekDeadlines')} value={deadlinesThisWeek} />
+          <MetricCard title={t('legal.tasks.kpi.pendingReviews')} value={pendingReviews} />
+          <MetricCard title={t('legal.tasks.kpi.calendarSync')} value={syncedDeadlines} />
         </div>
 
         <CalendarSyncCard />
@@ -81,20 +151,34 @@ export default function TasksPage() {
           {tasks.map((task) => (
             <div key={task.id} className="card flex flex-col gap-2 p-4 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <p className="text-lg font-semibold">{task.title}</p>
-                <p className="text-sm text-slate-400">
-                  {task.client ? `${t('tasks.client')}: ${getClientDisplayName(task.client)}` : t('tasks.noClient')} ·{' '}
-                  {task.dueDate ? `${t('tasks.due')} ${new Date(task.dueDate).toLocaleDateString()}` : t('tasks.noDueDate')}
-                  {task.amount !== null && task.amount !== undefined && task.amount !== '' ? (
-                    <>
-                      {' '}
-                      · {(task.currency || 'USD').toUpperCase()} {Number(task.amount).toLocaleString()}
-                    </>
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="text-lg font-semibold">{task.title}</p>
+                  {task.deadlineType ? (
+                    <span className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-[11px] text-slate-200">
+                      {getLegalDeadlineTypeLabel(t, task.deadlineType)}
+                    </span>
                   ) : null}
+                  {task.priority ? (
+                    <span className={`rounded-full border px-2 py-0.5 text-[11px] ${getPriorityTone(task.priority)}`}>
+                      {getLegalPriorityLabel(t, task.priority)}
+                    </span>
+                  ) : null}
+                </div>
+                <p className="text-sm text-slate-400">
+                  {task.matterLabel ? `${task.matterLabel} · ` : ''}
+                  {task.client ? `${t('tasks.client')}: ${getClientDisplayName(task.client)}` : t('tasks.noClient')} ·{' '}
+                  {task.dueDate ? `${t('tasks.due')} ${formatDateForLanguage(language, task.dueDate)}` : t('tasks.noDueDate')}
+                </p>
+                <p className="text-xs text-slate-500">
+                  {task.responsibleLawyer ? `${task.responsibleLawyer}` : t('legal.shared.unassignedLawyer')}
+                  {task.timeSpentHours !== null && task.timeSpentHours !== undefined && task.timeSpentHours !== ''
+                    ? ` · ${task.timeSpentHours}h`
+                    : ''}
+                  {task.calendarSyncEnabled === false ? ` · ${t('legal.tasks.syncOff')}` : ` · ${t('legal.tasks.syncOn')}`}
                 </p>
               </div>
               <div className="flex flex-wrap items-center justify-end gap-2">
-                <TaskCalendarActions task={task} ownerEmail={user?.email} />
+                {task.calendarSyncEnabled === false ? null : <TaskCalendarActions task={task} ownerEmail={user?.email} />}
                 <select
                   value={task.status}
                   onChange={(e) => handleStatusChange(task.id, e.target.value)}
@@ -125,9 +209,12 @@ function TaskForm({ clients, onSubmit }: { clients: Client[]; onSubmit: (payload
   const { t } = useI18n();
   const [title, setTitle] = useState('');
   const [clientId, setClientId] = useState('');
+  const [matterLabel, setMatterLabel] = useState('');
+  const [deadlineType, setDeadlineType] = useState('');
   const [dueDate, setDueDate] = useState('');
-  const [amount, setAmount] = useState('');
-  const [currency, setCurrency] = useState<'USD' | 'EUR' | 'MXN'>('USD');
+  const [priority, setPriority] = useState<(typeof LEGAL_PRIORITY_OPTIONS)[number]>('Moyenne');
+  const [responsibleLawyer, setResponsibleLawyer] = useState('');
+  const [calendarSyncEnabled, setCalendarSyncEnabled] = useState(true);
   const [saving, setSaving] = useState(false);
 
   const handleSubmit = async (e: FormEvent) => {
@@ -136,16 +223,22 @@ function TaskForm({ clients, onSubmit }: { clients: Client[]; onSubmit: (payload
     await onSubmit({
       title,
       clientId,
+      matterLabel: matterLabel || undefined,
+      deadlineType: deadlineType || undefined,
       dueDate: dueDate || undefined,
-      amount: amount.trim() ? Number(amount) : undefined,
-      currency,
+      priority,
+      responsibleLawyer: responsibleLawyer || undefined,
+      calendarSyncEnabled,
     });
     setSaving(false);
     setTitle('');
     setClientId('');
+    setMatterLabel('');
+    setDeadlineType('');
     setDueDate('');
-    setAmount('');
-    setCurrency('USD');
+    setPriority('Moyenne');
+    setResponsibleLawyer('');
+    setCalendarSyncEnabled(true);
   };
 
   return (
@@ -157,6 +250,15 @@ function TaskForm({ clients, onSubmit }: { clients: Client[]; onSubmit: (payload
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           className="mt-1 w-full rounded-lg bg-white/5 px-3 py-2 text-sm outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400"
+        />
+      </div>
+      <div className="md:col-span-3">
+        <label className="text-sm text-slate-300">{t('legal.tasks.form.matter')}</label>
+        <input
+          value={matterLabel}
+          onChange={(e) => setMatterLabel(e.target.value)}
+          className="mt-1 w-full rounded-lg bg-white/5 px-3 py-2 text-sm outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400"
+          placeholder={t('legal.tasks.form.matterPlaceholder')}
         />
       </div>
       <div className="md:col-span-3">
@@ -175,6 +277,21 @@ function TaskForm({ clients, onSubmit }: { clients: Client[]; onSubmit: (payload
           ))}
         </select>
       </div>
+      <div className="md:col-span-3">
+        <label className="text-sm text-slate-300">{t('legal.tasks.form.deadlineType')}</label>
+        <select
+          value={deadlineType}
+          onChange={(e) => setDeadlineType(e.target.value)}
+          className="mt-1 w-full rounded-lg bg-white/5 px-3 py-2 text-sm outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400"
+        >
+          <option value="">{t('legal.tasks.form.selectDeadlineType')}</option>
+          {LEGAL_DEADLINE_TYPES.map((type) => (
+            <option key={type} value={type}>
+              {getLegalDeadlineTypeLabel(t, type)}
+            </option>
+          ))}
+        </select>
+      </div>
       <div className="md:col-span-2">
         <label className="text-sm text-slate-300">{t('field.dueDate')}</label>
         <input
@@ -185,34 +302,57 @@ function TaskForm({ clients, onSubmit }: { clients: Client[]; onSubmit: (payload
         />
       </div>
       <div className="md:col-span-2">
-        <label className="text-sm text-slate-300">{t('field.amount')}</label>
-        <input
-          type="number"
-          inputMode="decimal"
-          step="0.01"
-          value={amount}
-          onChange={(e) => setAmount(e.target.value)}
-          className="mt-1 w-full rounded-lg bg-white/5 px-3 py-2 text-sm outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400"
-          placeholder="0.00"
-        />
-      </div>
-      <div className="md:col-span-2">
-        <label className="text-sm text-slate-300">{t('field.currency')}</label>
+        <label className="text-sm text-slate-300">{t('legal.tasks.form.priority')}</label>
         <select
-          value={currency}
-          onChange={(e) => setCurrency(e.target.value as 'USD' | 'EUR' | 'MXN')}
+          value={priority}
+          onChange={(e) => setPriority(e.target.value as (typeof LEGAL_PRIORITY_OPTIONS)[number])}
           className="mt-1 w-full rounded-lg bg-white/5 px-3 py-2 text-sm outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400"
         >
-          <option value="USD">USD</option>
-          <option value="EUR">EUR</option>
-          <option value="MXN">MXN</option>
+          {LEGAL_PRIORITY_OPTIONS.map((option) => (
+            <option key={option} value={option}>
+              {getLegalPriorityLabel(t, option)}
+            </option>
+          ))}
         </select>
       </div>
+      <div className="md:col-span-2">
+        <label className="text-sm text-slate-300">{t('legal.tasks.form.responsibleLawyer')}</label>
+        <select
+          value={responsibleLawyer}
+          onChange={(e) => setResponsibleLawyer(e.target.value)}
+          className="mt-1 w-full rounded-lg bg-white/5 px-3 py-2 text-sm outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400"
+        >
+          <option value="">{t('legal.tasks.form.selectLawyer')}</option>
+          {LEGAL_LAWYERS.map((lawyer) => (
+            <option key={lawyer} value={lawyer}>
+              {lawyer}
+            </option>
+          ))}
+        </select>
+      </div>
+      <label className="md:col-span-6 flex items-center gap-3 rounded-lg border border-white/10 bg-white/5 px-4 py-3 text-sm text-slate-300">
+        <input
+          type="checkbox"
+          checked={calendarSyncEnabled}
+          onChange={(e) => setCalendarSyncEnabled(e.target.checked)}
+          className="h-4 w-4 rounded border-white/20 bg-slate-900"
+        />
+        {t('legal.tasks.form.calendarSync')}
+      </label>
       <div className="md:col-span-6 flex justify-end">
         <button type="submit" className="btn-primary" disabled={saving}>
           {saving ? t('tasks.adding') : t('tasks.add')}
         </button>
       </div>
     </form>
+  );
+}
+
+function MetricCard({ title, value }: { title: string; value: number }) {
+  return (
+    <div className="card p-4">
+      <p className="text-sm text-slate-400">{title}</p>
+      <p className="mt-2 text-3xl font-semibold">{value}</p>
+    </div>
   );
 }

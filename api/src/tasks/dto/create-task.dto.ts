@@ -1,5 +1,5 @@
 import { Transform } from 'class-transformer';
-import { IsDateString, IsEnum, IsIn, IsNotEmpty, IsNumber, IsOptional, IsString, Min } from 'class-validator';
+import { IsBoolean, IsDateString, IsEnum, IsIn, IsNotEmpty, IsNumber, IsOptional, IsString, Min } from 'class-validator';
 
 function trimString(value: unknown): unknown {
   return typeof value === 'string' ? value.trim() : value;
@@ -23,6 +23,17 @@ function optionalUpperCurrency(value: unknown): string | undefined {
   return trimmed.toUpperCase();
 }
 
+function optionalBoolean(value: unknown): boolean | undefined {
+  if (value === null || value === undefined || value === '') return undefined;
+  if (typeof value === 'boolean') return value;
+  if (typeof value === 'string') {
+    const normalized = value.trim().toLowerCase();
+    if (['true', '1', 'yes', 'oui', 'y'].includes(normalized)) return true;
+    if (['false', '0', 'no', 'non', 'n'].includes(normalized)) return false;
+  }
+  return undefined;
+}
+
 export enum TaskStatusEnum {
   PENDING = 'PENDING',
   IN_PROGRESS = 'IN_PROGRESS',
@@ -43,6 +54,31 @@ export class CreateTaskDto {
   @IsOptional()
   @Transform(({ value }) => trimString(value))
   dueDate?: string;
+
+  @IsOptional()
+  @IsString()
+  @Transform(({ value }) => trimString(value))
+  deadlineType?: string;
+
+  @IsOptional()
+  @IsString()
+  @Transform(({ value }) => trimString(value))
+  priority?: string;
+
+  @IsOptional()
+  @IsString()
+  @Transform(({ value }) => trimString(value))
+  responsibleLawyer?: string;
+
+  @IsOptional()
+  @IsString()
+  @Transform(({ value }) => trimString(value))
+  matterLabel?: string;
+
+  @IsOptional()
+  @Transform(({ value }) => optionalBoolean(value))
+  @IsBoolean()
+  calendarSyncEnabled?: boolean;
 
   @IsOptional()
   @Transform(({ value }) => optionalNumber(value))

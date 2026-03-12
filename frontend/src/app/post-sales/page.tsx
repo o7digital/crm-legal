@@ -5,9 +5,12 @@ import { useRouter } from 'next/navigation';
 import { AppShell } from '../../components/AppShell';
 import { Guard } from '../../components/Guard';
 import { useApi, useAuth } from '../../contexts/AuthContext';
+import { useI18n } from '../../contexts/I18nContext';
 import { getClientDisplayName } from '@/lib/clients';
 import { CalendarSyncCard } from '@/components/CalendarSyncCard';
 import { TaskCalendarActions } from '@/components/TaskCalendarActions';
+import { LEGAL_DEADLINE_TYPES, LEGAL_LAWYERS, getLegalDeadlineTypeLabel } from '@/lib/legalDemo';
+import { getLanguageLocale } from '@/lib/locale';
 
 type Pipeline = {
   id: string;
@@ -18,6 +21,7 @@ export default function PostSalesPage() {
   const { token, user } = useAuth();
   const api = useApi(token);
   const router = useRouter();
+  const { language, t } = useI18n();
 
   const [tasks, setTasks] = useState<Task[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
@@ -60,11 +64,11 @@ export default function PostSalesPage() {
     try {
       await Promise.all([loadTasks(), loadClients()]);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to load data');
+      setError(err instanceof Error ? err.message : t('legal.postSales.loadError'));
     } finally {
       setLoading(false);
     }
-  }, [loadClients, loadTasks]);
+  }, [loadClients, loadTasks, t]);
 
   useEffect(() => {
     if (!token) return;
@@ -75,18 +79,24 @@ export default function PostSalesPage() {
     if (!token) return;
     api<Pipeline[]>('/pipelines')
       .then((data) => {
-        setPostSalesPipelineId(data.find((pipeline) => pipeline.name === 'Post Sales')?.id || '');
+        setPostSalesPipelineId(
+          data.find((pipeline) =>
+            ['Progression du dossier', 'Matter Progression', 'Post Sales'].includes(pipeline.name),
+          )?.id || '',
+        );
       })
       .catch(() => {
         setPostSalesPipelineId('');
       });
   }, [api, token]);
 
+  const locale = getLanguageLocale(language);
+  const weekdayLabels = useMemo(() => getWeekdayLabels(locale), [locale]);
   const rangeValid = Boolean(startDate && endDate && startDate <= endDate);
   const rangeLabel = useMemo(() => {
     if (!rangeValid) return '';
-    return formatActivePeriodLabel(periodViewMode, startDate, endDate);
-  }, [endDate, periodViewMode, rangeValid, startDate]);
+    return formatActivePeriodLabel(periodViewMode, startDate, endDate, locale, t);
+  }, [endDate, locale, periodViewMode, rangeValid, startDate, t]);
 
   useEffect(() => {
     if (!rangeValid) return;
@@ -150,9 +160,9 @@ export default function PostSalesPage() {
     try {
       await Promise.all([loadTasks(), loadClients()]);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to refresh');
+      setError(err instanceof Error ? err.message : t('legal.postSales.refreshError'));
     }
-  }, [loadClients, loadTasks]);
+  }, [loadClients, loadTasks, t]);
 
   const handleCreateTask = useCallback(
     async (payload: TaskCreateInput) => {
@@ -196,7 +206,7 @@ export default function PostSalesPage() {
       const raw = readHoursDraft(task).trim();
       const parsed = raw ? Number(raw) : 0;
       if (!Number.isFinite(parsed) || parsed < 0) {
-        setError('Hours must be a number >= 0');
+        setError(t('legal.postSales.invalidHours'));
         return;
       }
       setSavingHoursTaskId(task.id);
@@ -210,12 +220,12 @@ export default function PostSalesPage() {
           prev.map((t) => (t.id === task.id ? { ...t, timeSpentHours: parsed } : t)),
         );
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Unable to save hours');
+        setError(err instanceof Error ? err.message : t('legal.postSales.saveHoursError'));
       } finally {
         setSavingHoursTaskId(null);
       }
     },
-    [api, readHoursDraft],
+    [api, readHoursDraft, t],
   );
 
   const setThisMonth = useCallback(() => {
@@ -256,14 +266,47 @@ export default function PostSalesPage() {
   );
 
   const canShiftPeriod = periodViewMode !== 'CUSTOM';
+  const hearingsCount = useMemo(
+    () =>
+      tasks.filter(
+        (task) =>
+          task.status !== 'DONE' &&
+          ['audience', 'hearing'].some((token) => String(task.deadlineType || task.title || '').toLowerCase().includes(token)),
+      ).length,
+    [tasks],
+  );
+  const proceduralDeadlinesCount = useMemo(
+    () =>
+      tasks.filter(
+        (task) =>
+          task.status !== 'DONE' &&
+          ['depot', 'filing', 'signature', 'deadline'].some((token) =>
+            String(task.deadlineType || task.title || '').toLowerCase().includes(token),
+          ),
+      ).length,
+    [tasks],
+  );
+  const missingDocumentsCount = useMemo(
+    () =>
+      tasks.filter(
+        (task) =>
+          task.status !== 'DONE' &&
+          ['piece', 'document', 'review', 'revue'].some((token) =>
+            String(task.deadlineType || task.title || '').toLowerCase().includes(token),
+          ),
+      ).length,
+    [tasks],
+  );
+  const assignedTasksCount = tasks.filter((task) => task.status !== 'DONE').length;
 
   return (
     <Guard>
       <AppShell>
         <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <p className="text-sm uppercase tracking-[0.15em] text-slate-400">Post-Sales</p>
-            <h1 className="text-3xl font-semibold">Customer Delivery and Operations</h1>
+            <p className="text-sm uppercase tracking-[0.15em] text-slate-400">{t('legal.postSales.section')}</p>
+            <h1 className="text-3xl font-semibold">{t('legal.postSales.title')}</h1>
+            <p className="mt-1 text-sm text-slate-400">{t('legal.postSales.subtitle')}</p>
           </div>
           <div className="flex flex-wrap items-center justify-end gap-2">
             <div className="flex items-center gap-1 rounded-xl border border-white/10 bg-white/5 p-1">
@@ -272,7 +315,7 @@ export default function PostSalesPage() {
                 onClick={() => shiftPeriod(-1)}
                 type="button"
                 disabled={!canShiftPeriod}
-                aria-label="Previous period"
+                aria-label={t('legal.postSales.period.previous')}
               >
                 ←
               </button>
@@ -284,7 +327,7 @@ export default function PostSalesPage() {
                 onClick={() => setPeriodPreset('WEEK')}
                 type="button"
               >
-                Week
+                {t('legal.postSales.period.week')}
               </button>
               <button
                 className={[
@@ -294,7 +337,7 @@ export default function PostSalesPage() {
                 onClick={() => setPeriodPreset('MONTH')}
                 type="button"
               >
-                Month
+                {t('legal.postSales.period.month')}
               </button>
               <button
                 className={[
@@ -304,20 +347,20 @@ export default function PostSalesPage() {
                 onClick={() => setPeriodPreset('YEAR')}
                 type="button"
               >
-                Year
+                {t('legal.postSales.period.year')}
               </button>
               <button
                 className="rounded-lg px-2 py-1.5 text-sm text-slate-200 hover:bg-white/10 disabled:opacity-40"
                 onClick={() => shiftPeriod(1)}
                 type="button"
                 disabled={!canShiftPeriod}
-                aria-label="Next period"
+                aria-label={t('legal.postSales.period.next')}
               >
                 →
               </button>
             </div>
             <button className="btn-secondary" onClick={setThisMonth} type="button">
-              This month
+              {t('legal.postSales.period.thisMonth')}
             </button>
             {postSalesPipelineId ? (
               <button
@@ -325,13 +368,20 @@ export default function PostSalesPage() {
                 onClick={() => router.push(`/crm?pipelineId=${encodeURIComponent(postSalesPipelineId)}`)}
                 type="button"
               >
-                Manage workflow
+                {t('legal.postSales.period.openPipeline')}
               </button>
             ) : null}
             <button className="btn-secondary" onClick={refresh} type="button">
-              Refresh
+              {t('legal.postSales.period.refresh')}
             </button>
           </div>
+        </div>
+
+        <div className="grid gap-4 md:grid-cols-4">
+          <SummaryCard title={t('legal.postSales.summary.hearings')} value={hearingsCount} />
+          <SummaryCard title={t('legal.postSales.summary.deadlines')} value={proceduralDeadlinesCount} />
+          <SummaryCard title={t('legal.postSales.summary.missingDocuments')} value={missingDocumentsCount} />
+          <SummaryCard title={t('legal.postSales.summary.assignedTasks')} value={assignedTasksCount} />
         </div>
 
         <CalendarSyncCard />
@@ -339,7 +389,7 @@ export default function PostSalesPage() {
         <div className="mt-4 card p-4">
           <div className="grid gap-3 md:grid-cols-12 md:items-end">
             <div className="md:col-span-4">
-              <label className="text-sm text-slate-300">Start date</label>
+              <label className="text-sm text-slate-300">{t('legal.postSales.filters.startDate')}</label>
               <input
                 type="date"
                 value={startDate}
@@ -353,7 +403,7 @@ export default function PostSalesPage() {
               />
             </div>
             <div className="md:col-span-4">
-              <label className="text-sm text-slate-300">End date</label>
+              <label className="text-sm text-slate-300">{t('legal.postSales.filters.endDate')}</label>
               <input
                 type="date"
                 value={endDate}
@@ -368,25 +418,32 @@ export default function PostSalesPage() {
             </div>
             <div className="md:col-span-4">
               <div className="text-sm text-slate-300">
-                Period {periodViewMode === 'CUSTOM' ? '(Custom)' : `(${periodViewMode.toLowerCase()})`}
+                {t('legal.postSales.filters.period')}{' '}
+                {periodViewMode === 'CUSTOM'
+                  ? `(${t('legal.postSales.filters.custom')})`
+                  : periodViewMode === 'WEEK'
+                    ? `(${t('legal.postSales.period.week')})`
+                    : periodViewMode === 'MONTH'
+                      ? `(${t('legal.postSales.period.month')})`
+                      : `(${t('legal.postSales.period.year')})`}
               </div>
               <div className="mt-1 rounded-lg bg-white/5 px-3 py-2 text-sm text-slate-200 ring-1 ring-white/10">
-                {rangeValid ? rangeLabel : 'Select a valid date range'}
+                {rangeValid ? rangeLabel : t('legal.postSales.validRange')}
               </div>
             </div>
           </div>
           {!rangeValid && startDate && endDate && startDate > endDate ? (
-            <p className="mt-3 text-sm text-red-200">Start date must be before end date.</p>
+            <p className="mt-3 text-sm text-red-200">{t('legal.postSales.invalidRange')}</p>
           ) : null}
         </div>
 
         {error ? (
           <div className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-100">
-            Error: {error}
+            {t('legal.postSales.errorLabel')}: {error}
           </div>
         ) : null}
 
-        {loading ? <div className="mt-6 text-slate-300">Loading agenda…</div> : null}
+        {loading ? <div className="mt-6 text-slate-300">{t('legal.postSales.loading')}</div> : null}
 
         {!loading && rangeValid ? (
           <div className="mt-6 grid gap-4 lg:grid-cols-12">
@@ -394,16 +451,16 @@ export default function PostSalesPage() {
               <div className="card p-4">
                 <div className="mb-3 flex items-center justify-between">
                   <div>
-                    <p className="text-sm uppercase tracking-[0.15em] text-slate-400">Agenda</p>
+                    <p className="text-sm uppercase tracking-[0.15em] text-slate-400">{t('legal.postSales.timeline')}</p>
                     <p className="text-lg font-semibold">{rangeLabel}</p>
                   </div>
                   <div className="text-sm text-slate-400">
-                    {tasksInRange.length} task{tasksInRange.length === 1 ? '' : 's'} in range
+                    {t('legal.postSales.timelineCount', { count: tasksInRange.length })}
                   </div>
                 </div>
 
                 <div className="grid grid-cols-7 gap-2 text-xs text-slate-400">
-                  {WEEKDAY_LABELS.map((d) => (
+                  {weekdayLabels.map((d) => (
                     <div key={d} className="px-2 py-1 text-center uppercase tracking-[0.12em]">
                       {d}
                     </div>
@@ -417,7 +474,7 @@ export default function PostSalesPage() {
                     const isToday = iso === todayIsoUtc();
                     const dayTasks = tasksByDate[iso] ?? [];
                     const dayNumber = String(Number(iso.slice(8, 10)));
-                    const monthShort = iso.endsWith('-01') ? formatIsoMonthShort(iso) : '';
+                    const monthShort = iso.endsWith('-01') ? formatIsoMonthShort(iso, locale) : '';
                     const topRight = dayTasks.length ? String(dayTasks.length) : '';
 
                     return (
@@ -469,7 +526,9 @@ export default function PostSalesPage() {
                             </div>
                           ))}
                           {dayTasks.length > 3 ? (
-                            <div className="px-1 text-xs text-slate-400">+{dayTasks.length - 3} more</div>
+                            <div className="px-1 text-xs text-slate-400">
+                              {t('legal.postSales.moreItems', { count: dayTasks.length - 3 })}
+                            </div>
                           ) : null}
                         </div>
                       </button>
@@ -489,8 +548,8 @@ export default function PostSalesPage() {
 
               <div className="card p-4">
                 <div className="mb-3">
-                  <p className="text-sm uppercase tracking-[0.15em] text-slate-400">Selected day</p>
-                  <p className="text-lg font-semibold">{selectedDate ? formatIsoDatePretty(selectedDate) : '—'}</p>
+                  <p className="text-sm uppercase tracking-[0.15em] text-slate-400">{t('legal.postSales.selectedDay')}</p>
+                  <p className="text-lg font-semibold">{selectedDate ? formatIsoDatePretty(selectedDate, locale) : '—'}</p>
                 </div>
 
                 <div className="space-y-2">
@@ -500,10 +559,11 @@ export default function PostSalesPage() {
                         <div className="min-w-0">
                           <p className="truncate text-sm font-semibold">{task.title}</p>
                           <p className="mt-1 text-xs text-slate-400">
-                            {task.client ? getClientDisplayName(task.client) : 'No client'}
+                            {task.client ? getClientDisplayName(task.client) : t('tasks.noClient')}
                           </p>
+                          <TaskMeta task={task} />
                           {(() => {
-                            const hours = formatTaskHours(task.timeSpentHours);
+                            const hours = formatTaskHours(task.timeSpentHours, locale);
                             return hours ? <p className="mt-1 text-xs text-cyan-200">{hours}</p> : null;
                           })()}
                         </div>
@@ -512,7 +572,7 @@ export default function PostSalesPage() {
                           onClick={() => handleDelete(task.id)}
                           className="rounded-lg border border-red-500/30 px-2 py-1 text-xs text-red-200 hover:bg-red-500/10"
                         >
-                          Delete
+                          {t('common.delete')}
                         </button>
                       </div>
                       <div className="mt-2">
@@ -524,9 +584,9 @@ export default function PostSalesPage() {
                           onChange={(e) => handleStatusChange(task.id, e.target.value as TaskStatus)}
                           className="w-full rounded-lg bg-white/5 px-3 py-2 text-sm outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400"
                         >
-                          <option value="PENDING">Pending</option>
-                          <option value="IN_PROGRESS">In progress</option>
-                          <option value="DONE">Done</option>
+                          <option value="PENDING">{t('taskStatus.PENDING')}</option>
+                          <option value="IN_PROGRESS">{t('taskStatus.IN_PROGRESS')}</option>
+                          <option value="DONE">{t('taskStatus.DONE')}</option>
                         </select>
                       </div>
                       <div className="mt-2 flex items-center gap-2">
@@ -539,7 +599,7 @@ export default function PostSalesPage() {
                             setHoursDraftByTask((prev) => ({ ...prev, [task.id]: e.target.value }))
                           }
                           className="w-full rounded-lg bg-white/5 px-3 py-2 text-sm outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400"
-                          placeholder="Hours spent"
+                          placeholder={t('legal.postSales.form.loggedHours')}
                         />
                         <button
                           type="button"
@@ -547,24 +607,26 @@ export default function PostSalesPage() {
                           onClick={() => void handleSaveHours(task)}
                           disabled={savingHoursTaskId === task.id}
                         >
-                          {savingHoursTaskId === task.id ? 'Saving...' : 'Save h'}
+                          {savingHoursTaskId === task.id ? t('legal.postSales.form.savingHours') : t('legal.postSales.form.saveHours')}
                         </button>
                       </div>
                     </div>
                   ))}
-                  {selectedDayTasks.length === 0 ? <p className="text-sm text-slate-400">No tasks for this day.</p> : null}
+                  {selectedDayTasks.length === 0 ? (
+                    <p className="text-sm text-slate-400">{t('legal.postSales.empty.day')}</p>
+                  ) : null}
                 </div>
               </div>
 
               <div className="card p-4">
                 <div className="mb-3 flex items-center justify-between gap-3">
                   <div>
-                    <p className="text-sm uppercase tracking-[0.15em] text-slate-400">In progress</p>
+                    <p className="text-sm uppercase tracking-[0.15em] text-slate-400">{t('legal.postSales.inProgress')}</p>
                     <p className="text-lg font-semibold">
-                      {inProgressTasks.length} task{inProgressTasks.length === 1 ? '' : 's'}
+                      {t('legal.postSales.timelineCount', { count: inProgressTasks.length })}
                     </p>
                   </div>
-                  <div className="text-xs text-slate-400">Within selected period</div>
+                  <div className="text-xs text-slate-400">{t('legal.postSales.inPeriod')}</div>
                 </div>
 
                 <div className="space-y-2">
@@ -572,14 +634,15 @@ export default function PostSalesPage() {
                     <div key={task.id} className="rounded-xl bg-white/5 px-3 py-2 ring-1 ring-white/10">
                       <p className="truncate text-sm font-semibold">{task.title}</p>
                       <p className="mt-1 text-xs text-slate-400">
-                        {task.client ? getClientDisplayName(task.client) : 'No client'}
-                        {getTaskIsoDueDate(task) ? ` · ${formatIsoDateShort(getTaskIsoDueDate(task)!)}` : ''}
+                        {task.client ? getClientDisplayName(task.client) : t('tasks.noClient')}
+                        {getTaskIsoDueDate(task) ? ` · ${formatIsoDateShort(getTaskIsoDueDate(task)!, locale)}` : ''}
                       </p>
+                      <TaskMeta task={task} />
                       <div className="mt-2">
                         <TaskCalendarActions task={task} ownerEmail={user?.email} />
                       </div>
                       {(() => {
-                        const hours = formatTaskHours(task.timeSpentHours);
+                        const hours = formatTaskHours(task.timeSpentHours, locale);
                         return hours ? <p className="mt-1 text-xs text-cyan-200">{hours}</p> : null;
                       })()}
                       <div className="mt-2 flex items-center gap-2">
@@ -588,26 +651,28 @@ export default function PostSalesPage() {
                           onChange={(e) => handleStatusChange(task.id, e.target.value as TaskStatus)}
                           className="w-full rounded-lg bg-white/5 px-3 py-1.5 text-sm outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400"
                         >
-                          <option value="PENDING">Pending</option>
-                          <option value="IN_PROGRESS">In progress</option>
-                          <option value="DONE">Done</option>
+                          <option value="PENDING">{t('taskStatus.PENDING')}</option>
+                          <option value="IN_PROGRESS">{t('taskStatus.IN_PROGRESS')}</option>
+                          <option value="DONE">{t('taskStatus.DONE')}</option>
                         </select>
                       </div>
                     </div>
                   ))}
                   {inProgressTasks.length > 12 ? (
-                    <p className="text-xs text-slate-400">Showing 12 of {inProgressTasks.length} tasks.</p>
+                    <p className="text-xs text-slate-400">{t('legal.postSales.itemsShown', { shown: 12, total: inProgressTasks.length })}</p>
                   ) : null}
-                  {inProgressTasks.length === 0 ? <p className="text-sm text-slate-400">Nothing in progress.</p> : null}
+                  {inProgressTasks.length === 0 ? (
+                    <p className="text-sm text-slate-400">{t('legal.postSales.empty.inProgress')}</p>
+                  ) : null}
                 </div>
               </div>
 
               {tasksWithoutDueDate.length ? (
                 <div className="card p-4">
                   <div className="mb-3">
-                    <p className="text-sm uppercase tracking-[0.15em] text-slate-400">No due date</p>
+                    <p className="text-sm uppercase tracking-[0.15em] text-slate-400">{t('legal.postSales.withoutDate')}</p>
                     <p className="text-lg font-semibold">
-                      {tasksWithoutDueDate.length} task{tasksWithoutDueDate.length === 1 ? '' : 's'}
+                      {t('legal.postSales.itemsCount', { count: tasksWithoutDueDate.length })}
                     </p>
                   </div>
                   <div className="space-y-2">
@@ -615,16 +680,17 @@ export default function PostSalesPage() {
                       <div key={task.id} className="rounded-xl bg-white/5 px-3 py-2 ring-1 ring-white/10">
                         <p className="truncate text-sm font-semibold">{task.title}</p>
                         <p className="mt-1 text-xs text-slate-400">
-                          {task.client ? getClientDisplayName(task.client) : 'No client'}
+                          {task.client ? getClientDisplayName(task.client) : t('tasks.noClient')}
                         </p>
+                        <TaskMeta task={task} />
                         {(() => {
-                          const hours = formatTaskHours(task.timeSpentHours);
+                          const hours = formatTaskHours(task.timeSpentHours, locale);
                           return hours ? <p className="mt-1 text-xs text-cyan-200">{hours}</p> : null;
                         })()}
                       </div>
                     ))}
                     {tasksWithoutDueDate.length > 8 ? (
-                      <p className="text-xs text-slate-400">Showing 8 of {tasksWithoutDueDate.length} tasks.</p>
+                      <p className="text-xs text-slate-400">{t('legal.postSales.itemsShown', { shown: 8, total: tasksWithoutDueDate.length })}</p>
                     ) : null}
                   </div>
                 </div>
@@ -651,6 +717,10 @@ type Task = {
   id: string;
   title: string;
   status: TaskStatus;
+  deadlineType?: string | null;
+  priority?: string | null;
+  matterLabel?: string | null;
+  responsibleLawyer?: string | null;
   dueDate?: string | null;
   timeSpentHours?: number | string | null;
   clientId?: string;
@@ -661,11 +731,44 @@ type TaskCreateInput = {
   title: string;
   clientId: string;
   dueDate: string;
+  deadlineType?: string;
+  matterLabel?: string;
+  responsibleLawyer?: string;
   timeSpentHours?: number;
   status?: TaskStatus;
 };
 
-const WEEKDAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
+function SummaryCard({ title, value }: { title: string; value: number }) {
+  return (
+    <div className="card p-4">
+      <p className="text-sm text-slate-400">{title}</p>
+      <p className="mt-2 text-3xl font-semibold">{value}</p>
+    </div>
+  );
+}
+
+function TaskMeta({ task }: { task: Task }) {
+  const { t } = useI18n();
+  const chips = [
+    task.deadlineType ? getLegalDeadlineTypeLabel(t, task.deadlineType) : '',
+    task.matterLabel,
+    task.responsibleLawyer,
+  ].filter(Boolean);
+  if (chips.length === 0) return null;
+
+  return (
+    <div className="mt-2 flex flex-wrap gap-2">
+      {chips.map((chip) => (
+        <span
+          key={chip}
+          className="rounded-full border border-white/10 bg-slate-950/40 px-2 py-0.5 text-[11px] text-slate-300"
+        >
+          {chip}
+        </span>
+      ))}
+    </div>
+  );
+}
 
 function getTaskIsoDueDate(task: Task): string | null {
   if (!task.dueDate) return null;
@@ -689,10 +792,10 @@ function toTaskHours(value: unknown): number | null {
   return null;
 }
 
-function formatTaskHours(value: unknown): string {
+function formatTaskHours(value: unknown, locale: string): string {
   const hours = toTaskHours(value);
   if (hours === null || hours <= 0) return '';
-  return `${hours.toLocaleString(undefined, { maximumFractionDigits: 2 })}h`;
+  return `${hours.toLocaleString(locale, { maximumFractionDigits: 2 })}h`;
 }
 
 function isoToUtcDate(iso: string): Date | null {
@@ -809,10 +912,10 @@ function shiftPeriodAnchor(anchorIso: string, mode: Exclude<PeriodViewMode, 'CUS
   return addYearsIso(anchorIso, direction);
 }
 
-function formatIsoDatePretty(iso: string): string {
+function formatIsoDatePretty(iso: string, locale: string): string {
   const date = isoToUtcDate(iso);
   if (!date) return iso;
-  return new Intl.DateTimeFormat(undefined, {
+  return new Intl.DateTimeFormat(locale, {
     weekday: 'long',
     year: 'numeric',
     month: 'long',
@@ -821,10 +924,10 @@ function formatIsoDatePretty(iso: string): string {
   }).format(date);
 }
 
-function formatIsoDateShort(iso: string): string {
+function formatIsoDateShort(iso: string, locale: string): string {
   const date = isoToUtcDate(iso);
   if (!date) return iso;
-  return new Intl.DateTimeFormat(undefined, {
+  return new Intl.DateTimeFormat(locale, {
     year: 'numeric',
     month: 'short',
     day: 'numeric',
@@ -832,41 +935,65 @@ function formatIsoDateShort(iso: string): string {
   }).format(date);
 }
 
-function formatIsoMonthShort(iso: string): string {
+function formatIsoMonthShort(iso: string, locale: string): string {
   const date = isoToUtcDate(iso);
   if (!date) return '';
-  return new Intl.DateTimeFormat(undefined, { month: 'short', timeZone: 'UTC' }).format(date);
+  return new Intl.DateTimeFormat(locale, { month: 'short', timeZone: 'UTC' }).format(date);
 }
 
-function formatDateRangeLabel(startIso: string, endIso: string): string {
+function formatDateRangeLabel(startIso: string, endIso: string, locale: string): string {
   const start = isoToUtcDate(startIso);
   const end = isoToUtcDate(endIso);
   if (!start || !end) return `${startIso} - ${endIso}`;
   const sameMonth = start.getUTCFullYear() === end.getUTCFullYear() && start.getUTCMonth() === end.getUTCMonth();
-  const fmtMonth = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric', timeZone: 'UTC' });
-  const fmtLong = new Intl.DateTimeFormat(undefined, { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' });
+  const fmtMonth = new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric', timeZone: 'UTC' });
+  const fmtLong = new Intl.DateTimeFormat(locale, {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    timeZone: 'UTC',
+  });
   if (sameMonth) return fmtMonth.format(start);
   return `${fmtLong.format(start)} - ${fmtLong.format(end)}`;
 }
 
-function formatActivePeriodLabel(mode: PeriodViewMode, startIso: string, endIso: string): string {
+function formatActivePeriodLabel(
+  mode: PeriodViewMode,
+  startIso: string,
+  endIso: string,
+  locale: string,
+  t: (key: string, params?: Record<string, string | number>) => string,
+): string {
   if (mode === 'WEEK') {
     const start = isoToUtcDate(startIso);
     const end = isoToUtcDate(endIso);
-    if (!start || !end) return formatDateRangeLabel(startIso, endIso);
-    const fmt = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
-    return `Week: ${fmt.format(start)} - ${fmt.format(end)}`;
+    if (!start || !end) return formatDateRangeLabel(startIso, endIso, locale);
+    const fmt = new Intl.DateTimeFormat(locale, {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+      timeZone: 'UTC',
+    });
+    return `${t('legal.postSales.period.week')}: ${fmt.format(start)} - ${fmt.format(end)}`;
   }
 
   if (mode === 'YEAR') {
     const start = isoToUtcDate(startIso);
-    if (!start) return formatDateRangeLabel(startIso, endIso);
+    if (!start) return formatDateRangeLabel(startIso, endIso, locale);
     return String(start.getUTCFullYear());
   }
 
-  return formatDateRangeLabel(startIso, endIso);
+  return formatDateRangeLabel(startIso, endIso, locale);
 }
 
+function getWeekdayLabels(locale: string) {
+  const baseMonday = isoToUtcDate('2026-03-09')!;
+  return Array.from({ length: 7 }, (_, index) =>
+    new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' }).format(
+      new Date(baseMonday.getTime() + index * 86_400_000),
+    ),
+  );
+}
 
 function TaskCreateCard({
   clients,
@@ -879,10 +1006,14 @@ function TaskCreateCard({
   disabled: boolean;
   onSubmit: (payload: TaskCreateInput) => Promise<void>;
 }) {
+  const { t } = useI18n();
   const [title, setTitle] = useState('');
   const [clientId, setClientId] = useState('');
   const [dueDate, setDueDate] = useState(defaultDueDate);
-  const [status, setStatus] = useState<TaskStatus>('IN_PROGRESS');
+  const [status, setStatus] = useState<TaskStatus>('PENDING');
+  const [deadlineType, setDeadlineType] = useState('');
+  const [matterLabel, setMatterLabel] = useState('');
+  const [responsibleLawyer, setResponsibleLawyer] = useState('');
   const [timeSpentHours, setTimeSpentHours] = useState('');
   const [saving, setSaving] = useState(false);
   const lastDefaultRef = useRef(defaultDueDate);
@@ -906,12 +1037,18 @@ function TaskCreateCard({
         clientId,
         dueDate,
         status,
+        deadlineType: deadlineType || undefined,
+        matterLabel: matterLabel.trim() || undefined,
+        responsibleLawyer: responsibleLawyer || undefined,
         timeSpentHours:
           parsedHours !== undefined && Number.isFinite(parsedHours) && parsedHours >= 0 ? parsedHours : undefined,
       });
       setTitle('');
       setClientId('');
-      setStatus('IN_PROGRESS');
+      setStatus('PENDING');
+      setDeadlineType('');
+      setMatterLabel('');
+      setResponsibleLawyer('');
       setTimeSpentHours('');
     } finally {
       setSaving(false);
@@ -921,44 +1058,91 @@ function TaskCreateCard({
   return (
     <form onSubmit={handleSubmit} className="card p-4">
       <div className="mb-3">
-        <p className="text-sm uppercase tracking-[0.15em] text-slate-400">Add task</p>
-        <p className="text-lg font-semibold">Create a post-sales task</p>
+        <p className="text-sm uppercase tracking-[0.15em] text-slate-400">{t('legal.postSales.form.eyebrow')}</p>
+        <p className="text-lg font-semibold">{t('legal.postSales.form.title')}</p>
       </div>
 
       <div className="grid gap-3">
         <div>
-          <label className="text-sm text-slate-300">Title</label>
+          <label className="text-sm text-slate-300">{t('legal.postSales.form.taskTitle')}</label>
           <input
             required
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             className="mt-1 w-full rounded-lg bg-white/5 px-3 py-2 text-sm outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400"
-            placeholder="Onboarding kickoff, delivery planning…"
+            placeholder={t('legal.postSales.form.taskPlaceholder')}
             disabled={disabled || saving}
           />
         </div>
 
-        <div>
-          <label className="text-sm text-slate-300">Client</label>
-          <select
-            required
-            value={clientId}
-            onChange={(e) => setClientId(e.target.value)}
-            className="mt-1 w-full rounded-lg bg-white/5 px-3 py-2 text-sm outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400"
-            disabled={disabled || saving}
-          >
-            <option value="">Select client</option>
-            {clients.map((c) => (
-              <option key={c.id} value={c.id}>
-                {getClientDisplayName(c)}
-              </option>
-            ))}
-          </select>
+        <div className="grid gap-3 md:grid-cols-2">
+          <div>
+            <label className="text-sm text-slate-300">{t('tasks.client')}</label>
+            <select
+              required
+              value={clientId}
+              onChange={(e) => setClientId(e.target.value)}
+              className="mt-1 w-full rounded-lg bg-white/5 px-3 py-2 text-sm outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400"
+              disabled={disabled || saving}
+            >
+              <option value="">{t('legal.postSales.form.selectClient')}</option>
+              {clients.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {getClientDisplayName(c)}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="text-sm text-slate-300">{t('legal.postSales.form.deadlineType')}</label>
+            <select
+              value={deadlineType}
+              onChange={(e) => setDeadlineType(e.target.value)}
+              className="mt-1 w-full rounded-lg bg-white/5 px-3 py-2 text-sm outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400"
+              disabled={disabled || saving}
+            >
+              <option value="">{t('legal.postSales.form.selectDeadlineType')}</option>
+              {LEGAL_DEADLINE_TYPES.map((option) => (
+                <option key={option} value={option}>
+                  {getLegalDeadlineTypeLabel(t, option)}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
 
-        <div className="grid grid-cols-3 gap-3">
+        <div className="grid gap-3 md:grid-cols-2">
           <div>
-            <label className="text-sm text-slate-300">Due date</label>
+            <label className="text-sm text-slate-300">{t('legal.postSales.form.matter')}</label>
+            <input
+              value={matterLabel}
+              onChange={(e) => setMatterLabel(e.target.value)}
+              className="mt-1 w-full rounded-lg bg-white/5 px-3 py-2 text-sm outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400"
+              placeholder="INT-2026-021 · Nova Retail c. Baltic Supply"
+              disabled={disabled || saving}
+            />
+          </div>
+          <div>
+            <label className="text-sm text-slate-300">{t('legal.postSales.form.responsibleLawyer')}</label>
+            <select
+              value={responsibleLawyer}
+              onChange={(e) => setResponsibleLawyer(e.target.value)}
+              className="mt-1 w-full rounded-lg bg-white/5 px-3 py-2 text-sm outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400"
+              disabled={disabled || saving}
+            >
+              <option value="">{t('legal.postSales.form.selectLawyer')}</option>
+              {LEGAL_LAWYERS.map((lawyer) => (
+                <option key={lawyer} value={lawyer}>
+                  {lawyer}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <div className="grid gap-3 md:grid-cols-3">
+          <div>
+            <label className="text-sm text-slate-300">{t('field.dueDate')}</label>
             <input
               type="date"
               required
@@ -969,20 +1153,20 @@ function TaskCreateCard({
             />
           </div>
           <div>
-            <label className="text-sm text-slate-300">Status</label>
+            <label className="text-sm text-slate-300">{t('legal.orders.table.status')}</label>
             <select
               value={status}
               onChange={(e) => setStatus(e.target.value as TaskStatus)}
               className="mt-1 w-full rounded-lg bg-white/5 px-3 py-2 text-sm outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400"
               disabled={disabled || saving}
             >
-              <option value="PENDING">Pending</option>
-              <option value="IN_PROGRESS">In progress</option>
-              <option value="DONE">Done</option>
+              <option value="PENDING">{t('taskStatus.PENDING')}</option>
+              <option value="IN_PROGRESS">{t('taskStatus.IN_PROGRESS')}</option>
+              <option value="DONE">{t('taskStatus.DONE')}</option>
             </select>
           </div>
           <div>
-            <label className="text-sm text-slate-300">Hours spent</label>
+            <label className="text-sm text-slate-300">{t('legal.postSales.form.loggedHours')}</label>
             <input
               type="number"
               min="0"
@@ -990,7 +1174,7 @@ function TaskCreateCard({
               value={timeSpentHours}
               onChange={(e) => setTimeSpentHours(e.target.value)}
               className="mt-1 w-full rounded-lg bg-white/5 px-3 py-2 text-sm outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400"
-              placeholder="e.g. 1.5"
+              placeholder={t('legal.postSales.form.hoursPlaceholder')}
               disabled={disabled || saving}
             />
           </div>
@@ -998,7 +1182,7 @@ function TaskCreateCard({
 
         <div className="flex justify-end">
           <button type="submit" className="btn-primary" disabled={disabled || saving}>
-            {saving ? 'Adding…' : 'Add task'}
+            {saving ? t('legal.postSales.form.adding') : t('legal.postSales.form.add')}
           </button>
         </div>
       </div>

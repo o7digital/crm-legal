@@ -97,6 +97,7 @@ type ContractSetup = {
 };
 
 type IaPulseLocale = {
+  title: string;
   subtitle: string;
   sourceCrm: string;
   pipeline: string;
@@ -186,6 +187,7 @@ type IaPulseLocale = {
 
 const IA_PULSE_LOCALE_CORE: Record<'en' | 'fr' | 'es', IaPulseLocale> = {
   en: {
+    title: 'o7 Pulse Legal AI',
     subtitle: 'Smart CRM lead analysis (score, risks, next-action and stage recommendations)',
     sourceCrm: 'Source CRM',
     pipeline: 'Pipeline',
@@ -301,43 +303,44 @@ const IA_PULSE_LOCALE_CORE: Record<'en' | 'fr' | 'es', IaPulseLocale> = {
     },
   },
   fr: {
-    subtitle: 'Analyse intelligente des leads CRM (score, risques, recommandations de next action et d etape)',
-    sourceCrm: 'Source CRM',
+    title: 'o7 Pulse Legal AI',
+    subtitle: 'Assistant juridique pour analyser les dossiers, risques, urgences et prochaines actions',
+    sourceCrm: 'Source dossiers',
     pipeline: 'Pipeline',
-    leadCrm: 'Lead CRM',
+    leadCrm: 'Dossier',
     selectPipeline: 'Selectionner pipeline',
-    selectLead: 'Selectionner lead',
-    analyzeCrmLead: 'Analyser lead CRM',
-    contractHeading: 'Contrat client (phase 1 vers phase 2)',
-    contractSubtitle: 'Phase 1: chargez le contrat client rempli. Phase 2: les champs client mappes en Admin apparaissent automatiquement.',
+    selectLead: 'Selectionner un dossier',
+    analyzeCrmLead: 'Analyser le dossier',
+    contractHeading: 'Documents juridiques',
+    contractSubtitle: 'Chargez un document pour extraire les champs utiles et enrichir le dossier demo.',
     templateSetup: 'Template setup',
-    placeholdersMapped: '{count} placeholders mapped in Admin.',
+    placeholdersMapped: '{count} placeholders configures dans Admin.',
     missingContractSetup: 'Setup manquant. Configurez d abord le mapping dans Admin -> Parameters -> Customers.',
     openContractSetup: 'Ouvrir setup contrat',
-    uploadContract: 'Charger contrat',
-    applyToCrmClient: 'Appliquer au client CRM',
+    uploadContract: 'Charger document',
+    applyToCrmClient: 'Appliquer a la fiche client',
     file: 'Fichier',
-    orderManagement: 'Gestion de pedidos',
-    orderManagementSubtitle: 'Section dediee aux clients qui veulent administrer leurs pedidos, pagos et facturas depuis un seul espace.',
-    orders: 'PEDIDOS',
-    payments: 'PAGOS',
-    invoices: 'FACTURAS',
-    ordersDescription: 'Suivi du statut de commande, confirmation client et priorisation des livraisons.',
-    paymentsDescription: 'Controle des paiements recus, echeances et alertes de retard pour chaque compte client.',
-    invoicesDescription: 'Acces rapide aux factures emises, suivi des statuts et preparation des relances.',
+    orderManagement: 'Assistance juridique',
+    orderManagementSubtitle: 'Blocs rapides pour analyse, risque, synthese et prochaine action.',
+    orders: 'ANALYSE',
+    payments: 'RISQUE',
+    invoices: 'SUIVI',
+    ordersDescription: 'Analyser le dossier, les pieces et les points de blocage.',
+    paymentsDescription: 'Evaluer l urgence, le risque contentieux et la probabilite de settlement.',
+    invoicesDescription: 'Produire une synthese exploitable et preparer la prochaine action.',
     additionalContextPlaceholder: 'Contexte additionnel: derniers echanges, objections, notes call...',
-    leadNamePlaceholder: 'Nom du lead (pour les emails)',
+    leadNamePlaceholder: 'Nom du dossier (pour les emails)',
     analyzeText: 'Analyser texte',
     summarize: 'Resumer',
     generateEmail: 'Generer email',
-    improveProposal: 'Ameliorer devis',
+    improveProposal: 'Ameliorer note',
     aiDiagnostics: 'Diagnostic IA',
     clearAll: 'Effacer tout',
     error: 'Erreur',
-    crmLeadAnalysis: 'Analyse lead CRM',
+    crmLeadAnalysis: 'Analyse du dossier',
     score: 'Score',
-    winProbability: 'Win Probability',
-    risk: 'Risk',
+    winProbability: 'Probabilite de resolution favorable',
+    risk: 'Risque',
     nextBestActions: 'Next Best Actions',
     reasons: 'Raisons',
     proposedActionPlan: 'Plan d action propose',
@@ -416,6 +419,7 @@ const IA_PULSE_LOCALE_CORE: Record<'en' | 'fr' | 'es', IaPulseLocale> = {
     },
   },
   es: {
+    title: 'o7 Pulse Legal AI',
     subtitle: 'Analisis inteligente de leads CRM (score, riesgos, recomendaciones de siguiente accion y etapa)',
     sourceCrm: 'Origen CRM',
     pipeline: 'Pipeline',
@@ -807,7 +811,12 @@ function IaPulsePageContent() {
         setPipelines(filtered);
         setPipelineId((prev) => {
           if (prev && filtered.some((p) => p.id === prev)) return prev;
-          const fallback = filtered.find((p) => p.name === 'New Sales') || filtered.find((p) => p.isDefault) || filtered[0];
+          const fallback =
+            filtered.find((p) => p.name === 'Intake') ||
+            filtered.find((p) => p.name === 'Progression du dossier') ||
+            filtered.find((p) => p.name === 'New Sales') ||
+            filtered.find((p) => p.isDefault) ||
+            filtered[0];
           return fallback?.id || '';
         });
       })
@@ -1157,7 +1166,7 @@ function IaPulsePageContent() {
       <AppShell>
         <Box maxW="980px" mx="auto" p={{ base: 0, md: 2 }} color="whiteAlpha.900">
           <Heading mb={2} size="lg">
-            o7 IA Pulse
+            {locale.title || 'o7 Pulse Legal AI'}
           </Heading>
           <Text color="whiteAlpha.700" mb={6}>
             {locale.subtitle}

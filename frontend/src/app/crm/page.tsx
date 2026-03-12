@@ -9,6 +9,18 @@ import { useRouter } from 'next/navigation';
 import { CLIENT_FUNCTION_OPTIONS, getClientDisplayName } from '@/lib/clients';
 import { convertCurrency, formatCurrencyTotal, type FxRatesSnapshot } from '@/lib/fx';
 import { useI18n } from '../../contexts/I18nContext';
+import {
+  LEGAL_AI_STATUS_OPTIONS,
+  LEGAL_LAWYERS,
+  LEGAL_PRACTICE_AREAS,
+  LEGAL_RISK_LEVELS,
+  getLegalAiStatusLabel,
+  getLegalPipelineLabel,
+  getLegalPracticeAreaLabel,
+  getLegalRiskLevelLabel,
+  getRiskTone,
+} from '@/lib/legalDemo';
+import { formatDateForLanguage } from '@/lib/locale';
 
 type Pipeline = {
   id: string;
@@ -31,6 +43,7 @@ type Client = {
   firstName?: string | null;
   name: string;
   function?: string | null;
+  responsibleLawyer?: string | null;
   companySector?: string | null;
   company?: string | null;
   email?: string | null;
@@ -57,6 +70,12 @@ type DealItem = {
 type Deal = {
   id: string;
   title: string;
+  matterReference?: string | null;
+  matterType?: string | null;
+  jurisdiction?: string | null;
+  responsibleLawyer?: string | null;
+  riskLevel?: string | null;
+  aiStatus?: string | null;
   value: number;
   currency: string;
   expectedCloseDate?: string | null;
@@ -73,7 +92,7 @@ type TenantSettings = {
   industry?: string | null;
 };
 
-const DEAL_CURRENCIES = ['USD', 'EUR', 'MXN', 'CAD'] as const;
+const DEAL_CURRENCIES = ['EUR', 'USD', 'MXN', 'CAD'] as const;
 type DealCurrency = (typeof DEAL_CURRENCIES)[number];
 type WorkflowStageDraft = {
   id: string;
@@ -166,7 +185,7 @@ export default function CrmPage() {
   const { token } = useAuth();
   const api = useApi(token);
   const router = useRouter();
-  const { t, stageName } = useI18n();
+  const { language, t, stageName } = useI18n();
   const lastDragAtRef = useRef<number>(0);
   const proposalRef = useRef<HTMLInputElement | null>(null);
   const [crmMode, setCrmMode] = useState<TenantSettings['crmMode']>('B2B');
@@ -214,6 +233,12 @@ export default function CrmPage() {
   const [clientDraftSaving, setClientDraftSaving] = useState(false);
   const [form, setForm] = useState<{
     title: string;
+    matterReference: string;
+    matterType: string;
+    jurisdiction: string;
+    responsibleLawyer: string;
+    riskLevel: string;
+    aiStatus: string;
     value: string;
     currency: DealCurrency;
     expectedCloseDate: string;
@@ -223,8 +248,14 @@ export default function CrmPage() {
     stageId: string;
   }>({
     title: '',
+    matterReference: '',
+    matterType: '',
+    jurisdiction: '',
+    responsibleLawyer: '',
+    riskLevel: 'Moyen',
+    aiStatus: 'A analyser',
     value: '',
-    currency: 'USD',
+    currency: 'EUR',
     expectedCloseDate: '',
     clientId: '',
     productIds: [],
@@ -249,11 +280,11 @@ export default function CrmPage() {
   const newStageNameValue = newStageDraft.name.trim();
   const newStageProbabilityValue = parseProbabilityPct(newStageDraft.probabilityPct);
   const workflowAddStageValidationError = !pipelineId
-    ? 'Select a pipeline first'
+    ? 'Selectionnez un workflow'
     : !newStageNameValue
-      ? 'Stage name is required'
+      ? 'Le nom de l etape est requis'
       : newStageProbabilityValue === null
-        ? 'Probability must be between 0 and 100'
+        ? 'La probabilite doit etre comprise entre 0 et 100'
         : null;
   const displayedWorkflowAddStageValidationError =
     workflowAddStageAttempted || newStageNameValue ? workflowAddStageValidationError : null;
@@ -282,8 +313,14 @@ export default function CrmPage() {
       if (proposalRef.current) proposalRef.current.value = '';
       setForm({
         title: '',
+        matterReference: '',
+        matterType: '',
+        jurisdiction: '',
+        responsibleLawyer: '',
+        riskLevel: 'Moyen',
+        aiStatus: 'A analyser',
         value: '',
-        currency: 'USD',
+        currency: 'EUR',
         expectedCloseDate: '',
         clientId: '',
         productIds: [],
@@ -352,10 +389,10 @@ export default function CrmPage() {
         setCrmMode(mode);
         const rawCurrency =
           settingsResult.status === 'fulfilled'
-            ? String(settingsResult.value.settings?.crmDisplayCurrency || 'USD').toUpperCase()
-            : 'USD';
+            ? String(settingsResult.value.settings?.crmDisplayCurrency || 'EUR').toUpperCase()
+            : 'EUR';
         setCrmDisplayCurrency(
-          DEAL_CURRENCIES.includes(rawCurrency as DealCurrency) ? (rawCurrency as DealCurrency) : 'USD',
+          DEAL_CURRENCIES.includes(rawCurrency as DealCurrency) ? (rawCurrency as DealCurrency) : 'EUR',
         );
 
         const data = pipelinesResult.status === 'fulfilled' ? pipelinesResult.value : [];
@@ -384,7 +421,7 @@ export default function CrmPage() {
         setRequestedStageId(requestedStage || null);
         const match = requested ? filtered.find((p) => p.id === requested) : null;
         const defaultPipeline =
-          match || filtered.find((p) => p.name === 'New Sales') || filtered.find((p) => p.isDefault) || filtered[0];
+          match || filtered.find((p) => p.name === 'Intake') || filtered.find((p) => p.isDefault) || filtered[0];
         setPipelineId(defaultPipeline?.id || '');
       })
       .finally(() => setLoading(false));
@@ -616,8 +653,14 @@ export default function CrmPage() {
     if (proposalRef.current) proposalRef.current.value = '';
     setForm({
       title: '',
+      matterReference: '',
+      matterType: '',
+      jurisdiction: '',
+      responsibleLawyer: '',
+      riskLevel: 'Moyen',
+      aiStatus: 'A analyser',
       value: '',
-      currency: 'USD',
+      currency: 'EUR',
       expectedCloseDate: '',
       clientId: '',
       productIds: [],
@@ -636,8 +679,14 @@ export default function CrmPage() {
     if (proposalRef.current) proposalRef.current.value = '';
     setForm({
       title: deal.title ?? '',
+      matterReference: deal.matterReference ?? '',
+      matterType: deal.matterType ?? '',
+      jurisdiction: deal.jurisdiction ?? '',
+      responsibleLawyer: deal.responsibleLawyer ?? '',
+      riskLevel: deal.riskLevel ?? 'Moyen',
+      aiStatus: deal.aiStatus ?? 'A analyser',
       value: deal.value === null || deal.value === undefined ? '' : String(deal.value),
-      currency: (String(deal.currency || 'USD').toUpperCase() as DealCurrency) || 'USD',
+      currency: (String(deal.currency || 'EUR').toUpperCase() as DealCurrency) || 'EUR',
       expectedCloseDate: toDateInputValue(deal.expectedCloseDate),
       clientId: deal.clientId ?? '',
       productIds: (deal.items ?? []).map((it) => it.productId).filter(Boolean),
@@ -660,17 +709,23 @@ export default function CrmPage() {
     try {
       const title = form.title.trim();
       const value = Number(form.value);
-      if (!title) throw new Error('Deal name is required');
-      if (!Number.isFinite(value)) throw new Error('Amount must be a number');
+      if (!title) throw new Error('Le nom du dossier est requis');
+      if (!Number.isFinite(value)) throw new Error('Le montant doit etre numerique');
 
       const stageId = form.stageId || modalDefaultStageId || defaultStageId;
-      if (!stageId) throw new Error('Stage is required');
+      if (!stageId) throw new Error('Une etape est requise');
 
       if (editingDeal) {
         const updated = await api<Deal>(`/deals/${editingDeal.id}`, {
           method: 'PATCH',
           body: JSON.stringify({
             title,
+            matterReference: form.matterReference || undefined,
+            matterType: form.matterType || undefined,
+            jurisdiction: form.jurisdiction || undefined,
+            responsibleLawyer: form.responsibleLawyer || undefined,
+            riskLevel: form.riskLevel || undefined,
+            aiStatus: form.aiStatus || undefined,
             value,
             currency: form.currency,
             expectedCloseDate: form.expectedCloseDate || undefined,
@@ -714,6 +769,12 @@ export default function CrmPage() {
           method: 'POST',
           body: JSON.stringify({
             title,
+            matterReference: form.matterReference || undefined,
+            matterType: form.matterType || undefined,
+            jurisdiction: form.jurisdiction || undefined,
+            responsibleLawyer: form.responsibleLawyer || undefined,
+            riskLevel: form.riskLevel || undefined,
+            aiStatus: form.aiStatus || undefined,
             value,
             currency: form.currency,
             expectedCloseDate: form.expectedCloseDate || undefined,
@@ -768,7 +829,7 @@ export default function CrmPage() {
       }
       setShowModal(false);
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Unable to save deal';
+      const message = err instanceof Error ? err.message : 'Impossible d enregistrer le dossier';
       setError(message);
     }
   };
@@ -1037,12 +1098,12 @@ export default function CrmPage() {
             >
               {pipelines.map((pipeline) => (
                 <option key={pipeline.id} value={pipeline.id}>
-                  {pipeline.name}
+                  {getLegalPipelineLabel(t, pipeline.name)}
                 </option>
               ))}
             </select>
             <button className="btn-secondary text-sm" type="button" onClick={() => openWorkflowEditor()}>
-              {t('common.manage')} {t('tasks.section')}
+              Gerer workflow
             </button>
             <button className="btn-primary" onClick={openCreateModal}>
               {t('crm.newDeal')}
@@ -1202,7 +1263,7 @@ export default function CrmPage() {
             <div className="card flex w-full max-w-3xl max-h-[90vh] flex-col overflow-hidden p-6">
               <div className="flex items-center justify-between">
                 <h2 className="text-xl font-semibold">
-                  {t('common.manage')} {t('tasks.section')}
+                  Workflow du dossier
                 </h2>
                 <button
                   className="text-slate-400"
@@ -1228,7 +1289,7 @@ export default function CrmPage() {
                 </label>
 
                 <div>
-                  <p className="text-sm text-slate-300">{t('tasks.section')}</p>
+                  <p className="text-sm text-slate-300">Etapes</p>
                   <div className="mt-2 space-y-2">
                     {workflowStageDrafts.map((draft) => (
                       <div
@@ -1409,7 +1470,7 @@ export default function CrmPage() {
 
         {showModal && (
           <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/60 px-4 py-10">
-            <div className="card flex w-full max-w-md max-h-[90vh] flex-col overflow-hidden p-6">
+            <div className="card flex w-full max-w-2xl max-h-[90vh] flex-col overflow-hidden p-6">
               <div className="flex items-center justify-between">
                 <h2 className="text-xl font-semibold">{editingDeal ? t('crm.editDeal') : t('crm.newDeal')}</h2>
                 <button className="text-slate-400" onClick={() => setShowModal(false)}>
@@ -1417,14 +1478,135 @@ export default function CrmPage() {
                 </button>
               </div>
               <div className="mt-4 flex-1 space-y-3 overflow-y-auto pr-1">
-                <label className="block text-sm text-slate-300">
-                  {t('crm.dealName')}
-                  <input
-                    className="mt-2 w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm"
-                    value={form.title}
-                    onChange={(e) => setForm((prev) => ({ ...prev, title: e.target.value }))}
-                  />
-                </label>
+                <div className="grid gap-3 md:grid-cols-2">
+                  <label className="block text-sm text-slate-300 md:col-span-2">
+                    {t('crm.dealName')}
+                    <input
+                      className="mt-2 w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm"
+                      value={form.title}
+                      onChange={(e) => setForm((prev) => ({ ...prev, title: e.target.value }))}
+                      placeholder="ex: Arbitrage ICC Solaris Tech / Helix Systems"
+                    />
+                  </label>
+
+                  <label className="block text-sm text-slate-300">
+                    {t('legal.form.matterReference')}
+                    <input
+                      className="mt-2 w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm"
+                      value={form.matterReference}
+                      onChange={(e) => setForm((prev) => ({ ...prev, matterReference: e.target.value }))}
+                      placeholder="MAT-2026-003"
+                    />
+                  </label>
+
+                  <label className="block text-sm text-slate-300">
+                    {t('legal.form.matterType')}
+                    <select
+                      className="mt-2 w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm"
+                      value={form.matterType}
+                      onChange={(e) => setForm((prev) => ({ ...prev, matterType: e.target.value }))}
+                    >
+                      <option value="">{t('legal.form.selectMatterType')}</option>
+                      {LEGAL_PRACTICE_AREAS.map((area) => (
+                        <option key={area} value={area}>
+                          {getLegalPracticeAreaLabel(t, area)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label className="block text-sm text-slate-300">
+                    {t('legal.form.jurisdiction')}
+                    <input
+                      className="mt-2 w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm"
+                      value={form.jurisdiction}
+                      onChange={(e) => setForm((prev) => ({ ...prev, jurisdiction: e.target.value }))}
+                      placeholder="Tribunal de commerce de Paris"
+                    />
+                  </label>
+
+                  <label className="block text-sm text-slate-300">
+                    {t('legal.tasks.form.responsibleLawyer')}
+                    <select
+                      className="mt-2 w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm"
+                      value={form.responsibleLawyer}
+                      onChange={(e) => setForm((prev) => ({ ...prev, responsibleLawyer: e.target.value }))}
+                    >
+                      <option value="">{t('legal.form.selectLawyer')}</option>
+                      {LEGAL_LAWYERS.map((lawyer) => (
+                        <option key={lawyer} value={lawyer}>
+                          {lawyer}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label className="block text-sm text-slate-300">
+                    {t('legal.form.riskLevel')}
+                    <select
+                      className="mt-2 w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm"
+                      value={form.riskLevel}
+                      onChange={(e) => setForm((prev) => ({ ...prev, riskLevel: e.target.value }))}
+                    >
+                      {LEGAL_RISK_LEVELS.map((risk) => (
+                        <option key={risk} value={risk}>
+                          {getLegalRiskLevelLabel(t, risk)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label className="block text-sm text-slate-300">
+                    {t('legal.form.aiStatus')}
+                    <select
+                      className="mt-2 w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm"
+                      value={form.aiStatus}
+                      onChange={(e) => setForm((prev) => ({ ...prev, aiStatus: e.target.value }))}
+                    >
+                      {LEGAL_AI_STATUS_OPTIONS.map((status) => (
+                        <option key={status} value={status}>
+                          {getLegalAiStatusLabel(t, status)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label className="block text-sm text-slate-300">
+                    {t('field.amount')}
+                    <input
+                      type="number"
+                      className="mt-2 w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm"
+                      value={form.value}
+                      onChange={(e) => setForm((prev) => ({ ...prev, value: e.target.value }))}
+                    />
+                  </label>
+
+                  <label className="block text-sm text-slate-300">
+                    {t('field.currency')}
+                    <select
+                      className="mt-2 w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm"
+                      value={form.currency}
+                      onChange={(e) => setForm((prev) => ({ ...prev, currency: e.target.value as DealCurrency }))}
+                    >
+                      {DEAL_CURRENCIES.map((cur) => (
+                        <option key={cur} value={cur}>
+                          {cur}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label className="block text-sm text-slate-300">
+                    {t('crm.closingDate')}
+                    <input
+                      type="date"
+                      className="mt-2 w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm"
+                      value={form.expectedCloseDate}
+                      onChange={(e) => setForm((prev) => ({ ...prev, expectedCloseDate: e.target.value }))}
+                    />
+                  </label>
+
+                </div>
                 <label className="block text-sm text-slate-300">
                   {t('tasks.client')}
                   <select
@@ -1578,6 +1760,7 @@ export default function CrmPage() {
                   )}
                   {clientsError ? <p className="mt-2 text-xs text-red-200">{clientsError}</p> : null}
                 </label>
+                <div className="grid gap-3 md:grid-cols-2">
                 <label className="block text-sm text-slate-300">
                   {t('crm.pipeline')}
                   <select
@@ -1626,39 +1809,7 @@ export default function CrmPage() {
                   />
                   <p className="mt-1 text-[11px] text-slate-500">{t('crm.probabilityHint')}</p>
                 </label>
-
-                <label className="block text-sm text-slate-300">
-                  {t('field.amount')}
-                  <input
-                    type="number"
-                    className="mt-2 w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm"
-                    value={form.value}
-                    onChange={(e) => setForm((prev) => ({ ...prev, value: e.target.value }))}
-                  />
-                </label>
-                <label className="block text-sm text-slate-300">
-                  {t('crm.closingDate')}
-                  <input
-                    type="date"
-                    className="mt-2 w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm"
-                    value={form.expectedCloseDate}
-                    onChange={(e) => setForm((prev) => ({ ...prev, expectedCloseDate: e.target.value }))}
-                  />
-                </label>
-                <label className="block text-sm text-slate-300">
-                  {t('field.currency')}
-                  <select
-                    className="mt-2 w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm"
-                    value={form.currency}
-                    onChange={(e) => setForm((prev) => ({ ...prev, currency: e.target.value as DealCurrency }))}
-                  >
-                    {DEAL_CURRENCIES.map((cur) => (
-                      <option key={cur} value={cur}>
-                        {cur}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                </div>
 
                 <div>
                   <p className="text-sm text-slate-300">{t('crm.products')}</p>
@@ -1794,9 +1945,9 @@ function StageColumn({
   onRequestAddStageAfter: (stage: Stage) => void;
   highlighted: boolean;
 }) {
-  const { t, stageName } = useI18n();
+  const { language, t, stageName } = useI18n();
   const totals = deals.reduce<Record<string, number>>((acc, deal) => {
-    const currency = (deal.currency || 'USD').toUpperCase();
+    const currency = (deal.currency || 'EUR').toUpperCase();
     const value = Number(deal.value);
     if (!Number.isFinite(value)) return acc;
     acc[currency] = (acc[currency] || 0) + value;
@@ -1897,10 +2048,19 @@ function StageColumn({
             className="cursor-pointer rounded-xl border border-white/10 bg-white/5 px-3 py-3 text-sm transition hover:bg-white/10 focus:outline-none focus:ring-2 focus:ring-cyan-400/40"
           >
             <div className="flex items-start justify-between gap-3">
-              <p className="font-semibold">{deal.title}</p>
-              <span className="mt-0.5 rounded-full bg-cyan-400/10 px-2 py-0.5 text-[11px] font-semibold text-cyan-100">
-                {Math.round((stage.probability ?? 0) * 100)}%
-              </span>
+              <div>
+                <p className="font-semibold">{deal.title}</p>
+                {deal.matterReference ? <p className="mt-1 text-[11px] text-slate-500">{deal.matterReference}</p> : null}
+              </div>
+              {deal.riskLevel ? (
+                <span className={`mt-0.5 rounded-full px-2 py-0.5 text-[11px] font-semibold ${getRiskTone(deal.riskLevel)}`}>
+                  {getLegalRiskLevelLabel(t, deal.riskLevel)}
+                </span>
+              ) : (
+                <span className="mt-0.5 rounded-full bg-cyan-400/10 px-2 py-0.5 text-[11px] font-semibold text-cyan-100">
+                  {Math.round((stage.probability ?? 0) * 100)}%
+                </span>
+              )}
             </div>
             {deal.client ? (
               <p className="mt-1 text-[11px] text-slate-400">
@@ -1908,6 +2068,8 @@ function StageColumn({
                 {deal.client.company ? ` · ${deal.client.company}` : ''}
               </p>
             ) : null}
+            {deal.matterType ? <p className="mt-1 text-[11px] text-slate-400">{getLegalPracticeAreaLabel(t, deal.matterType)}</p> : null}
+            {deal.jurisdiction ? <p className="mt-1 text-[11px] text-slate-500">{deal.jurisdiction}</p> : null}
             {deal.items && deal.items.length > 0 ? (
               <p className="mt-1 text-[11px] text-slate-400">
                 {(() => {
@@ -1922,8 +2084,14 @@ function StageColumn({
             ) : null}
             {deal.expectedCloseDate ? (
               <p className="mt-1 text-[11px] text-slate-500">
-                {t('crm.closing')}: {new Date(deal.expectedCloseDate).toLocaleDateString()}
+                {t('crm.closing')}: {formatDateForLanguage(language, deal.expectedCloseDate)}
               </p>
+            ) : null}
+            {deal.responsibleLawyer ? (
+              <p className="mt-1 text-[11px] text-slate-500">{deal.responsibleLawyer}</p>
+            ) : null}
+            {deal.aiStatus ? (
+              <p className="mt-1 text-[11px] text-cyan-200">{t('legal.form.aiStatus')}: {getLegalAiStatusLabel(t, deal.aiStatus)}</p>
             ) : null}
             <div className="mt-1 flex justify-end">
               <Link
@@ -1931,7 +2099,7 @@ function StageColumn({
                 className="text-[11px] text-cyan-200 hover:underline"
                 onClick={(event) => event.stopPropagation()}
               >
-                IA Pulse
+                {t('nav.iaPulse')}
               </Link>
             </div>
             <p className="text-xs text-slate-400">

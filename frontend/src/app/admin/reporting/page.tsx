@@ -89,7 +89,7 @@ function periodLabel(key: string, granularity: Granularity): string {
   const m = Number(mRaw);
   if (!Number.isFinite(y) || !Number.isFinite(m) || m < 1 || m > 12) return key;
   const date = new Date(Date.UTC(y, m - 1, 1));
-  return new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(date);
+  return new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(date);
 }
 
 export default function AdminReportingPage() {
@@ -116,7 +116,7 @@ export default function AdminReportingPage() {
       setTasks(tasksData);
       setClients(clientsData);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to load reporting data');
+      setError(err instanceof Error ? err.message : 'Impossible de charger les donnees de reporting');
     } finally {
       setLoading(false);
     }
@@ -144,11 +144,11 @@ export default function AdminReportingPage() {
           ? getClientDisplayName(task.client)
           : fallbackClient
             ? getClientDisplayName(fallbackClient)
-            : 'No client';
+            : 'Sans client';
 
         return {
           id: task.id,
-          title: task.title || 'Untitled task',
+          title: task.title || 'Echeance sans titre',
           status: task.status || 'PENDING',
           clientId: task.clientId || '__no_client__',
           clientName,
@@ -263,21 +263,21 @@ export default function AdminReportingPage() {
       <AppShell>
         <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="text-sm uppercase tracking-[0.15em] text-slate-400">Admin</p>
-            <h1 className="text-3xl font-semibold">Reporting</h1>
+            <p className="text-sm uppercase tracking-[0.15em] text-slate-400">Administration</p>
+            <h1 className="text-3xl font-semibold">Reporting cabinet</h1>
             <p className="mt-2 text-sm text-slate-400">
-              Post-Sales reports: hours per client/task, active days, and month/year breakdowns.
+              Suivi du temps et de l activite par client, dossier et periode.
             </p>
           </div>
           <div className="flex gap-2">
             <button type="button" className="btn-secondary text-sm" onClick={setThisMonth}>
-              This month
+              Ce mois-ci
             </button>
             <button type="button" className="btn-secondary text-sm" onClick={setThisYear}>
-              This year
+              Cette annee
             </button>
             <button type="button" className="btn-secondary text-sm" onClick={() => void loadData()}>
-              Refresh
+              Rafraichir
             </button>
           </div>
         </div>
@@ -285,7 +285,7 @@ export default function AdminReportingPage() {
         <div className="card mb-6 p-4">
           <div className="grid gap-3 md:grid-cols-4">
             <div>
-              <label className="text-sm text-slate-300">Start date</label>
+              <label className="text-sm text-slate-300">Date de debut</label>
               <input
                 type="date"
                 value={startDate}
@@ -294,7 +294,7 @@ export default function AdminReportingPage() {
               />
             </div>
             <div>
-              <label className="text-sm text-slate-300">End date</label>
+              <label className="text-sm text-slate-300">Date de fin</label>
               <input
                 type="date"
                 value={endDate}
@@ -303,37 +303,37 @@ export default function AdminReportingPage() {
               />
             </div>
             <div>
-              <label className="text-sm text-slate-300">Breakdown</label>
+              <label className="text-sm text-slate-300">Vue</label>
               <select
                 value={granularity}
                 onChange={(e) => setGranularity(e.target.value as Granularity)}
                 className="mt-1 w-full rounded-lg bg-white/5 px-3 py-2 text-sm outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400"
               >
-                <option value="month">By month</option>
-                <option value="year">By year</option>
+                <option value="month">Par mois</option>
+                <option value="year">Par annee</option>
               </select>
             </div>
             <div>
-              <label className="text-sm text-slate-300">Period</label>
+              <label className="text-sm text-slate-300">Periode</label>
               <div className="mt-1 rounded-lg bg-white/5 px-3 py-2 text-sm text-slate-200 ring-1 ring-white/10">
-                {rangeValid ? `${startDate} -> ${endDate}` : 'Select a valid date range'}
+                {rangeValid ? `${startDate} -> ${endDate}` : 'Selectionnez une plage valide'}
               </div>
             </div>
           </div>
           {!rangeValid && startDate && endDate && startDate > endDate ? (
-            <p className="mt-3 text-sm text-red-200">Start date must be before end date.</p>
+            <p className="mt-3 text-sm text-red-200">La date de debut doit preceder la date de fin.</p>
           ) : null}
         </div>
 
         {error ? <div className="mb-6 rounded-lg bg-red-500/15 px-3 py-2 text-red-200">{error}</div> : null}
 
-        {loading ? <div className="card p-6 text-slate-300">Loading reporting data...</div> : null}
+        {loading ? <div className="card p-6 text-slate-300">Chargement des donnees de reporting...</div> : null}
 
         {!loading && rangeValid ? (
           <div className="space-y-6">
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
               <div className="card p-4">
-                <p className="text-xs uppercase tracking-[0.12em] text-slate-400">Tasks</p>
+                <p className="text-xs uppercase tracking-[0.12em] text-slate-400">Echeances</p>
                 <p className="mt-2 text-2xl font-semibold">{INT.format(summary.tasks)}</p>
               </div>
               <div className="card p-4">
@@ -341,18 +341,18 @@ export default function AdminReportingPage() {
                 <p className="mt-2 text-2xl font-semibold">{INT.format(summary.clients)}</p>
               </div>
               <div className="card p-4">
-                <p className="text-xs uppercase tracking-[0.12em] text-slate-400">Active days</p>
+                <p className="text-xs uppercase tracking-[0.12em] text-slate-400">Jours actifs</p>
                 <p className="mt-2 text-2xl font-semibold">{INT.format(summary.activeDays)}</p>
               </div>
               <div className="card p-4">
-                <p className="text-xs uppercase tracking-[0.12em] text-slate-400">Total hours</p>
+                <p className="text-xs uppercase tracking-[0.12em] text-slate-400">Temps total</p>
                 <p className="mt-2 text-2xl font-semibold">{HOURS.format(summary.totalHours)}h</p>
               </div>
             </div>
 
             <div className="card p-4">
               <div className="mb-3 flex items-center justify-between">
-                <h2 className="text-lg font-semibold">Hours and days by client</h2>
+                <h2 className="text-lg font-semibold">Temps et jours par client</h2>
                 <p className="text-xs text-slate-400">{byClient.length} client(s)</p>
               </div>
               <div className="overflow-x-auto">
@@ -360,9 +360,9 @@ export default function AdminReportingPage() {
                   <thead>
                     <tr className="text-left text-xs uppercase tracking-[0.12em] text-slate-400">
                       <th className="px-3 py-2">Client</th>
-                      <th className="px-3 py-2">Hours</th>
-                      <th className="px-3 py-2">Tasks</th>
-                      <th className="px-3 py-2">Active days</th>
+                      <th className="px-3 py-2">Temps</th>
+                      <th className="px-3 py-2">Echeances</th>
+                      <th className="px-3 py-2">Jours actifs</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -376,24 +376,26 @@ export default function AdminReportingPage() {
                     ))}
                   </tbody>
                 </table>
-                {byClient.length === 0 ? <p className="px-3 py-4 text-sm text-slate-400">No tasks in this period.</p> : null}
+                {byClient.length === 0 ? (
+                  <p className="px-3 py-4 text-sm text-slate-400">Aucune echeance sur cette periode.</p>
+                ) : null}
               </div>
             </div>
 
             <div className="card p-4">
               <div className="mb-3 flex items-center justify-between">
-                <h2 className="text-lg font-semibold">Time by task</h2>
-                <p className="text-xs text-slate-400">Top {Math.min(byTask.length, 40)} tasks</p>
+                <h2 className="text-lg font-semibold">Temps par echeance</h2>
+                <p className="text-xs text-slate-400">Top {Math.min(byTask.length, 40)} echeances</p>
               </div>
               <div className="overflow-x-auto">
                 <table className="min-w-full text-sm">
                   <thead>
                     <tr className="text-left text-xs uppercase tracking-[0.12em] text-slate-400">
-                      <th className="px-3 py-2">Task</th>
+                      <th className="px-3 py-2">Echeance</th>
                       <th className="px-3 py-2">Client</th>
                       <th className="px-3 py-2">Date</th>
-                      <th className="px-3 py-2">Status</th>
-                      <th className="px-3 py-2">Hours</th>
+                      <th className="px-3 py-2">Statut</th>
+                      <th className="px-3 py-2">Temps</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -408,24 +410,28 @@ export default function AdminReportingPage() {
                     ))}
                   </tbody>
                 </table>
-                {byTask.length === 0 ? <p className="px-3 py-4 text-sm text-slate-400">No tasks in this period.</p> : null}
+                {byTask.length === 0 ? (
+                  <p className="px-3 py-4 text-sm text-slate-400">Aucune echeance sur cette periode.</p>
+                ) : null}
               </div>
             </div>
 
             <div className="card p-4">
               <div className="mb-3 flex items-center justify-between">
-                <h2 className="text-lg font-semibold">Client breakdown by {granularity}</h2>
-                <p className="text-xs text-slate-400">{byPeriodClient.length} row(s)</p>
+                <h2 className="text-lg font-semibold">
+                  Repartition client par {granularity === 'month' ? 'mois' : 'annee'}
+                </h2>
+                <p className="text-xs text-slate-400">{byPeriodClient.length} ligne(s)</p>
               </div>
               <div className="overflow-x-auto">
                 <table className="min-w-full text-sm">
                   <thead>
                     <tr className="text-left text-xs uppercase tracking-[0.12em] text-slate-400">
-                      <th className="px-3 py-2">Period</th>
+                      <th className="px-3 py-2">Periode</th>
                       <th className="px-3 py-2">Client</th>
-                      <th className="px-3 py-2">Hours</th>
-                      <th className="px-3 py-2">Tasks</th>
-                      <th className="px-3 py-2">Active days</th>
+                      <th className="px-3 py-2">Temps</th>
+                      <th className="px-3 py-2">Echeances</th>
+                      <th className="px-3 py-2">Jours actifs</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -441,7 +447,7 @@ export default function AdminReportingPage() {
                   </tbody>
                 </table>
                 {byPeriodClient.length === 0 ? (
-                  <p className="px-3 py-4 text-sm text-slate-400">No tasks in this period.</p>
+                  <p className="px-3 py-4 text-sm text-slate-400">Aucune echeance sur cette periode.</p>
                 ) : null}
               </div>
             </div>

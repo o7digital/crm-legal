@@ -32,6 +32,36 @@ export class CreateDealDto {
   @MaxLength(200)
   title: string;
 
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  matterReference?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  matterType?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(160)
+  jurisdiction?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  responsibleLawyer?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(48)
+  riskLevel?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(48)
+  aiStatus?: string;
+
   @IsNumber()
   value: number;
 

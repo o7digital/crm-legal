@@ -85,7 +85,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               </div>
             )}
             <div>
-              <p className="text-lg font-semibold">{user?.tenantName || 'o7 PulseCRM'}</p>
+              <p className="text-lg font-semibold">{user?.tenantName || 'o7 Pulse Legal'}</p>
               <p className="text-xs text-slate-400">{t('app.tagline')}</p>
             </div>
           </div>

@@ -49,12 +49,12 @@ const EMPTY_GOAL: SellerGoalDraft = {
 };
 const EMPTY_MONTH_PLAN: Record<string, SellerGoalDraft> = {};
 
-const USD = new Intl.NumberFormat('en-US', {
+const MONEY = new Intl.NumberFormat('fr-FR', {
   style: 'currency',
-  currency: 'USD',
+  currency: 'EUR',
   maximumFractionDigits: 0,
 });
-const INT = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
+const INT = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 });
 
 function getCurrentMonthKey() {
   const now = new Date();
@@ -120,9 +120,9 @@ function hasTargets(goal: SellerGoalDraft) {
 }
 
 function roleLabel(role: WorkspaceUser['role']) {
-  if (role === 'OWNER') return 'Owner';
+  if (role === 'OWNER') return 'Proprietaire';
   if (role === 'ADMIN') return 'Admin';
-  return 'Member';
+  return 'Membre';
 }
 
 function roleOrder(role: WorkspaceUser['role']) {
@@ -136,7 +136,7 @@ export default function AdminGoalsPage() {
   const api = useApi(token);
   const defaultMonth = useMemo(() => getCurrentMonthKey(), []);
   const storageKey = useMemo(
-    () => (user ? `o7-admin-sales-goals-v2:${user.tenantId}:${user.id}` : null),
+    () => (user ? `o7-admin-legal-targets-v1:${user.tenantId}:${user.id}` : null),
     [user],
   );
 
@@ -162,7 +162,11 @@ export default function AdminGoalsPage() {
         if (usersResult.status === 'fulfilled') {
           setUsers(usersResult.value);
         } else {
-          setError(usersResult.reason instanceof Error ? usersResult.reason.message : 'Unable to load workspace users');
+          setError(
+            usersResult.reason instanceof Error
+              ? usersResult.reason.message
+              : 'Impossible de charger les utilisateurs du cabinet',
+          );
         }
 
         if (contextResult.status === 'fulfilled') {
@@ -307,16 +311,16 @@ export default function AdminGoalsPage() {
       <AppShell>
         <div className="mb-8 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div>
-            <p className="text-sm uppercase tracking-[0.15em] text-slate-400">Admin</p>
-            <h1 className="text-3xl font-semibold">Objectives</h1>
+            <p className="text-sm uppercase tracking-[0.15em] text-slate-400">Administration</p>
+            <h1 className="text-3xl font-semibold">Objectifs cabinet</h1>
             <p className="mt-3 max-w-3xl text-sm text-slate-400">
-              Monthly sales targets by seller, using the real users of the current workspace only.
+              Objectifs mensuels par collaborateur, limites au cabinet courant.
             </p>
           </div>
 
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
             <label className="min-w-[190px]">
-              <span className="mb-2 block text-xs uppercase tracking-[0.16em] text-slate-400">Target month</span>
+              <span className="mb-2 block text-xs uppercase tracking-[0.16em] text-slate-400">Mois cible</span>
               <input
                 type="month"
                 value={selectedMonth}
@@ -325,7 +329,7 @@ export default function AdminGoalsPage() {
               />
             </label>
             <button type="button" onClick={resetMonth} className="btn-secondary">
-              Reset month
+              Reinitialiser
             </button>
           </div>
         </div>
@@ -333,50 +337,50 @@ export default function AdminGoalsPage() {
         <div className="card p-5">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
             <div>
-              <p className="text-xs uppercase tracking-[0.16em] text-cyan-300/80">Planning board</p>
+              <p className="text-xs uppercase tracking-[0.16em] text-cyan-300/80">Planification</p>
               <h2 className="mt-2 text-2xl font-semibold">{formatMonthLabel(selectedMonth)}</h2>
               <p className="mt-2 text-sm text-slate-300">
-                No seeded sellers, no fake KPIs. Targets start empty and are mapped to actual workspace members.
+                Aucun vendeur fictif ni KPI artificiel. Les objectifs sont relies aux vrais utilisateurs du cabinet.
               </p>
             </div>
 
             <div className="rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3 text-sm text-slate-300">
-              <p className="font-medium text-white">{user?.email || 'Current account'}</p>
+              <p className="font-medium text-white">{user?.email || 'Compte actif'}</p>
               <p className="mt-1 text-slate-400">
-                Local draft scoped to this account{user?.tenantId ? ` · tenant ${user.tenantId.slice(0, 8)}` : ''}.
+                Brouillon local limite a ce compte{user?.tenantId ? ` · tenant ${user.tenantId.slice(0, 8)}` : ''}.
               </p>
             </div>
           </div>
         </div>
 
         {error ? <div className="card mt-6 p-5 text-sm text-rose-200">{error}</div> : null}
-        {loading ? <div className="card mt-6 p-5 text-slate-300">Loading workspace users...</div> : null}
+        {loading ? <div className="card mt-6 p-5 text-slate-300">Chargement des utilisateurs du cabinet...</div> : null}
 
         {!loading && !error ? (
           <>
             <div className="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
               <SummaryCard
-                title="Workspace sellers"
+                title="Membres du cabinet"
                 value={INT.format(rows.length)}
-                detail={`${INT.format(configuredRows.length)} users already configured`}
+                detail={`${INT.format(configuredRows.length)} utilisateurs deja configures`}
                 accentClassName="from-cyan-500/20 via-cyan-500/10 to-transparent"
               />
               <SummaryCard
-                title="Lead target"
+                title="Objectif dossiers"
                 value={INT.format(summary.leadsTarget)}
-                detail={`${INT.format(summary.meetingsTarget)} meetings planned`}
+                detail={`${INT.format(summary.meetingsTarget)} consultations planifiees`}
                 accentClassName="from-emerald-500/20 via-emerald-500/10 to-transparent"
               />
               <SummaryCard
-                title="Pipeline target"
-                value={USD.format(summary.pipelineTargetUsd)}
-                detail={`${coverageTarget.toFixed(1)}x coverage vs won target`}
+                title="Objectif honoraires pipeline"
+                value={MONEY.format(summary.pipelineTargetUsd)}
+                detail={`${coverageTarget.toFixed(1)}x de couverture vs objectif signe`}
                 accentClassName="from-violet-500/25 via-violet-500/10 to-transparent"
               />
               <SummaryCard
-                title="Closed-won target"
-                value={USD.format(summary.wonTargetUsd)}
-                detail={`${Math.round(averageWinRate)}% avg target win rate`}
+                title="Objectif honoraires signes"
+                value={MONEY.format(summary.wonTargetUsd)}
+                detail={`${Math.round(averageWinRate)}% de taux de conversion cible`}
                 accentClassName="from-amber-500/20 via-amber-500/10 to-transparent"
               />
             </div>
@@ -385,15 +389,15 @@ export default function AdminGoalsPage() {
               <div className="card p-5">
                 <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
                   <div>
-                    <p className="text-sm uppercase tracking-[0.15em] text-slate-400">Per seller targets</p>
-                    <h3 className="mt-2 text-xl font-semibold">Real workspace users</h3>
+                    <p className="text-sm uppercase tracking-[0.15em] text-slate-400">Objectifs par collaborateur</p>
+                    <h3 className="mt-2 text-xl font-semibold">Utilisateurs reels du cabinet</h3>
                     <p className="mt-2 text-sm text-slate-400">
-                      Seller names come from the CRM workspace. Use this page only to define the monthly commercial
-                      target mix.
+                      Les utilisateurs proviennent du workspace courant. Cette page sert a definir le mix d objectifs
+                      mensuel cabinet.
                     </p>
                   </div>
                   <div className="rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3 text-sm text-slate-300">
-                    Currency locked to <span className="font-semibold text-white">USD</span>
+                    Devise de planning: <span className="font-semibold text-white">EUR</span>
                   </div>
                 </div>
 
@@ -413,7 +417,7 @@ export default function AdminGoalsPage() {
                               </span>
                               {workspaceUser.id === user?.id ? (
                                 <span className="rounded-full bg-cyan-400/15 px-2.5 py-1 text-xs font-medium text-cyan-100 ring-1 ring-cyan-400/25">
-                                  Current user
+                                  Utilisateur courant
                                 </span>
                               ) : null}
                             </div>
@@ -425,64 +429,72 @@ export default function AdminGoalsPage() {
                             onClick={() => resetUserTargets(workspaceUser.id)}
                             className="rounded-xl border border-white/10 px-3 py-2 text-sm text-slate-300 transition hover:bg-white/5"
                           >
-                            Clear targets
+                            Reinitialiser
                           </button>
                         </div>
 
                         <div className="mt-4 grid gap-3 lg:grid-cols-3">
                           <MetricBox
-                            label="Quota share"
+                            label="Part objectif"
                             value={`${Math.round(quotaShare * 100)}%`}
-                            detail={goal.wonTargetUsd > 0 ? `${USD.format(goal.wonTargetUsd)} of team won target` : 'No quota set yet'}
+                            detail={
+                              goal.wonTargetUsd > 0
+                                ? `${MONEY.format(goal.wonTargetUsd)} de l objectif signe cabinet`
+                                : 'Aucun objectif signe defini'
+                            }
                           />
                           <MetricBox
-                            label="Pipeline coverage"
+                            label="Couverture pipeline"
                             value={`${pipelineCoverage.toFixed(1)}x`}
-                            detail={goal.pipelineTargetUsd > 0 ? `${USD.format(goal.pipelineTargetUsd)} planned pipeline` : 'No pipeline target set'}
+                            detail={
+                              goal.pipelineTargetUsd > 0
+                                ? `${MONEY.format(goal.pipelineTargetUsd)} de pipeline planifie`
+                                : 'Aucun objectif pipeline defini'
+                            }
                           />
                           <MetricBox
-                            label="Meetings / leads"
+                            label="Consultations / dossiers"
                             value={goal.leadsTarget > 0 ? `${Math.round((goal.meetingsTarget / goal.leadsTarget) * 100)}%` : '0%'}
                             detail={
                               goal.leadsTarget > 0
-                                ? `${INT.format(goal.meetingsTarget)} meetings for ${INT.format(goal.leadsTarget)} leads`
-                                : 'No volume target set'
+                                ? `${INT.format(goal.meetingsTarget)} consultations pour ${INT.format(goal.leadsTarget)} dossiers`
+                                : 'Aucun objectif de volume'
                             }
                           />
                         </div>
 
                         <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
                           <Field>
-                            <Label>Team / segment</Label>
+                            <Label>Equipe / pratique</Label>
                             <TextInput
                               value={goal.team}
                               onChange={(event) => updateTextField(workspaceUser.id, event.target.value)}
-                              placeholder="Enterprise / FR"
+                              placeholder="Contentieux / Paris"
                             />
                           </Field>
                           <Field>
-                            <Label>Lead target</Label>
+                            <Label>Objectif dossiers</Label>
                             <NumberInput
                               value={goal.leadsTarget}
                               onChange={(event) => updateNumberField(workspaceUser.id, 'leadsTarget', event.target.value)}
                             />
                           </Field>
                           <Field>
-                            <Label>Meetings target</Label>
+                            <Label>Objectif consultations</Label>
                             <NumberInput
                               value={goal.meetingsTarget}
                               onChange={(event) => updateNumberField(workspaceUser.id, 'meetingsTarget', event.target.value)}
                             />
                           </Field>
                           <Field>
-                            <Label>Target win rate (%)</Label>
+                            <Label>Taux de conversion cible (%)</Label>
                             <NumberInput
                               value={goal.winRateTarget}
                               onChange={(event) => updateNumberField(workspaceUser.id, 'winRateTarget', event.target.value)}
                             />
                           </Field>
                           <Field>
-                            <Label>Pipeline target (USD)</Label>
+                            <Label>Objectif pipeline (EUR)</Label>
                             <NumberInput
                               value={goal.pipelineTargetUsd}
                               step={1000}
@@ -490,7 +502,7 @@ export default function AdminGoalsPage() {
                             />
                           </Field>
                           <Field>
-                            <Label>Closed-won target (USD)</Label>
+                            <Label>Objectif signe (EUR)</Label>
                             <NumberInput
                               value={goal.wonTargetUsd}
                               step={1000}
@@ -506,8 +518,8 @@ export default function AdminGoalsPage() {
 
               <div className="space-y-6">
                 <div className="card p-5">
-                  <p className="text-sm uppercase tracking-[0.15em] text-slate-400">Top quotas</p>
-                  <h3 className="mt-2 text-xl font-semibold">Revenue split</h3>
+                  <p className="text-sm uppercase tracking-[0.15em] text-slate-400">Repartition cible</p>
+                  <h3 className="mt-2 text-xl font-semibold">Honoraires cibles</h3>
                   <div className="mt-4 space-y-3">
                     {topQuotaRows.length > 0 ? (
                       topQuotaRows.map(({ workspaceUser, goal }) => {
@@ -519,7 +531,7 @@ export default function AdminGoalsPage() {
                                 <p className="font-semibold text-white">{workspaceUser.name || workspaceUser.email}</p>
                                 <p className="mt-1 text-sm text-slate-400">{goal.team || workspaceUser.email}</p>
                               </div>
-                              <p className="text-lg font-semibold text-white">{USD.format(goal.wonTargetUsd)}</p>
+                              <p className="text-lg font-semibold text-white">{MONEY.format(goal.wonTargetUsd)}</p>
                             </div>
                             <div className="mt-3 h-2 overflow-hidden rounded-full bg-white/10">
                               <div
@@ -528,22 +540,22 @@ export default function AdminGoalsPage() {
                               />
                             </div>
                             <p className="mt-2 text-xs uppercase tracking-[0.14em] text-slate-500">
-                              {Math.round(share * 100)}% of team won target
+                              {Math.round(share * 100)}% de l objectif signe cabinet
                             </p>
                           </div>
                         );
                       })
                     ) : (
                       <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4 text-sm text-slate-400">
-                        No seller target configured yet for {formatMonthLabel(selectedMonth)}.
+                        Aucun objectif configure pour {formatMonthLabel(selectedMonth)}.
                       </div>
                     )}
                   </div>
                 </div>
 
                 <div className="card p-5">
-                  <p className="text-sm uppercase tracking-[0.15em] text-slate-400">Missing targets</p>
-                  <h3 className="mt-2 text-xl font-semibold">Users still empty</h3>
+                  <p className="text-sm uppercase tracking-[0.15em] text-slate-400">Objectifs manquants</p>
+                  <h3 className="mt-2 text-xl font-semibold">Utilisateurs non renseignes</h3>
                   <div className="mt-4 space-y-3">
                     {missingTargets.length > 0 ? (
                       missingTargets.map(({ workspaceUser }) => (
@@ -554,26 +566,26 @@ export default function AdminGoalsPage() {
                       ))
                     ) : (
                       <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4 text-sm text-slate-400">
-                        All workspace users have a target definition for this month.
+                        Tous les utilisateurs ont un objectif pour ce mois.
                       </div>
                     )}
                   </div>
                 </div>
 
                 <div className="card p-5">
-                  <p className="text-sm uppercase tracking-[0.15em] text-slate-400">Workspace scope</p>
-                  <h3 className="mt-2 text-xl font-semibold">Tenant isolation</h3>
+                  <p className="text-sm uppercase tracking-[0.15em] text-slate-400">Perimetre workspace</p>
+                  <h3 className="mt-2 text-xl font-semibold">Isolation tenant</h3>
                   <div className="mt-4 space-y-3 text-sm text-slate-300">
                     <p className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
-                      This page only uses users from the current CRM workspace. Other subscriptions stay isolated.
+                      Cette page n utilise que les utilisateurs du cabinet courant. Les autres subscriptions restent isolees.
                     </p>
                     <p className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
                       {adminContext?.isCustomerWorkspace
-                        ? 'Current workspace is a customer subscription workspace. Subscription administration remains managed from the owner workspace.'
-                        : 'Current workspace is an owner workspace or standalone tenant. You can still manage customer subscriptions separately.'}
+                        ? 'Ce workspace est un tenant client. L administration des subscriptions reste geree depuis le workspace owner.'
+                        : 'Ce workspace est owner ou autonome. Les subscriptions clients restent gerables separement.'}
                     </p>
                     <p className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
-                      Account enabled here: <span className="font-semibold text-white">{user?.email || 'unknown'}</span>
+                      Compte actif ici: <span className="font-semibold text-white">{user?.email || 'inconnu'}</span>
                     </p>
                   </div>
                 </div>

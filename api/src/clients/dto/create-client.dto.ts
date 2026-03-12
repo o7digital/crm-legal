@@ -1,5 +1,5 @@
 import { Transform } from 'class-transformer';
-import { IsEmail, IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsBoolean, IsEmail, IsOptional, IsString, MaxLength } from 'class-validator';
 
 function optionalTrimmedString(value: unknown): string | undefined {
   if (value === null || value === undefined) return undefined;
@@ -26,6 +26,18 @@ function normalizeEmail(value: unknown): string | undefined {
   return raw;
 }
 
+function optionalBoolean(value: unknown): boolean | undefined {
+  if (value === null || value === undefined || value === '') return undefined;
+  if (typeof value === 'boolean') return value;
+  if (typeof value === 'string') {
+    const normalized = value.trim().toLowerCase();
+    if (!normalized) return undefined;
+    if (['true', '1', 'yes', 'oui', 'y'].includes(normalized)) return true;
+    if (['false', '0', 'no', 'non', 'n'].includes(normalized)) return false;
+  }
+  return undefined;
+}
+
 export class CreateClientDto {
   @IsOptional()
   @IsString()
@@ -48,7 +60,24 @@ export class CreateClientDto {
   @IsString()
   @MaxLength(120)
   @Transform(({ value }) => optionalTrimmedString(value))
+  responsibleLawyer?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  @Transform(({ value }) => optionalTrimmedString(value))
   companySector?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  @Transform(({ value }) => optionalTrimmedString(value))
+  source?: string;
+
+  @IsOptional()
+  @Transform(({ value }) => optionalBoolean(value))
+  @IsBoolean()
+  gdprConsent?: boolean;
 
   @IsOptional()
   @Transform(({ value }) => normalizeEmail(value))

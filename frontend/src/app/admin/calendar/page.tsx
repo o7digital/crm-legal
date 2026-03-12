@@ -46,7 +46,7 @@ function AdminCalendarPageContent() {
       const data = await api<GoogleCalendarStatus>('/admin/google-calendar/status');
       setStatus(data);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to load Google Calendar integration status');
+      setError(err instanceof Error ? err.message : 'Impossible de charger le statut Google Calendar');
     } finally {
       setLoading(false);
     }
@@ -61,13 +61,13 @@ function AdminCalendarPageContent() {
     if (callbackStatus === 'connected') {
       return {
         tone: 'success' as const,
-        text: 'Google Calendar connected. Automatic CRM task sync is active.',
+        text: 'Google Calendar connecte. La synchronisation automatique des echeances est active.',
       };
     }
     if (callbackStatus === 'error') {
       return {
         tone: 'error' as const,
-        text: callbackMessage ? humanizeCallbackMessage(callbackMessage) : 'Google Calendar connection failed.',
+        text: callbackMessage ? humanizeCallbackMessage(callbackMessage) : 'La connexion Google Calendar a echoue.',
       };
     }
     return null;
@@ -85,7 +85,7 @@ function AdminCalendarPageContent() {
       window.location.assign(result.url);
     } catch (err) {
       setBusyAction(null);
-      setError(err instanceof Error ? err.message : 'Unable to start Google OAuth');
+      setError(err instanceof Error ? err.message : 'Impossible de lancer Google OAuth');
     }
   };
 
@@ -99,7 +99,7 @@ function AdminCalendarPageContent() {
       });
       setStatus(refreshed);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to run Google Calendar sync');
+      setError(err instanceof Error ? err.message : 'Impossible de lancer la synchronisation Google Calendar');
     } finally {
       setBusyAction(null);
     }
@@ -115,7 +115,7 @@ function AdminCalendarPageContent() {
       });
       await loadStatus();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to disconnect Google Calendar');
+      setError(err instanceof Error ? err.message : 'Impossible de deconnecter Google Calendar');
     } finally {
       setBusyAction(null);
     }
@@ -125,11 +125,11 @@ function AdminCalendarPageContent() {
     <Guard>
       <AppShell>
         <div className="mb-6">
-          <p className="text-sm uppercase tracking-[0.15em] text-slate-400">Admin</p>
-          <h1 className="text-3xl font-semibold">Google Calendar Sync</h1>
+          <p className="text-sm uppercase tracking-[0.15em] text-slate-400">Administration</p>
+          <h1 className="text-3xl font-semibold">Synchronisation Google Calendar</h1>
           <p className="mt-2 max-w-3xl text-sm text-slate-400">
-            Connect one Google Calendar account for the current admin user. After that, CRM tasks with a due date are
-            pushed automatically on create, update, and delete.
+            Connectez un agenda Google pour l administrateur courant. Les echeances juridiques avec date sont
+            synchronisees automatiquement a la creation, mise a jour et suppression.
           </p>
         </div>
 
@@ -155,11 +155,11 @@ function AdminCalendarPageContent() {
           <div className="card p-6">
             <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
               <div>
-                <p className="text-sm uppercase tracking-[0.15em] text-slate-400">Connection</p>
-                <p className="mt-1 text-xl font-semibold">Google OAuth and live sync</p>
+                <p className="text-sm uppercase tracking-[0.15em] text-slate-400">Connexion</p>
+                <p className="mt-1 text-xl font-semibold">Google OAuth et sync live</p>
                 <p className="mt-2 text-sm text-slate-300">
-                  Your CRM login email and the Google Calendar account can be different. The sync uses the connected
-                  Google account, not the CRM email.
+                  L email de connexion au cabinet et le compte Google peuvent etre differents. La synchronisation
+                  utilise le compte Google connecte, pas l email applicatif.
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
@@ -169,7 +169,7 @@ function AdminCalendarPageContent() {
                   onClick={handleConnect}
                   disabled={busyAction !== null || !status?.configReady}
                 >
-                  {busyAction === 'connect' ? 'Redirecting...' : status?.connected ? 'Reconnect Google' : 'Connect Google'}
+                  {busyAction === 'connect' ? 'Redirection...' : status?.connected ? 'Reconnecter Google' : 'Connecter Google'}
                 </button>
                 <button
                   type="button"
@@ -177,7 +177,7 @@ function AdminCalendarPageContent() {
                   onClick={handleSyncNow}
                   disabled={busyAction !== null || !status?.connected}
                 >
-                  {busyAction === 'sync' ? 'Syncing...' : 'Sync now'}
+                  {busyAction === 'sync' ? 'Synchronisation...' : 'Synchroniser'}
                 </button>
                 <button
                   type="button"
@@ -185,59 +185,59 @@ function AdminCalendarPageContent() {
                   onClick={handleDisconnect}
                   disabled={busyAction !== null || !status?.connected}
                 >
-                  {busyAction === 'disconnect' ? 'Disconnecting...' : 'Disconnect'}
+                  {busyAction === 'disconnect' ? 'Deconnexion...' : 'Deconnecter'}
                 </button>
               </div>
             </div>
 
             <div className="mt-6 grid gap-4 md:grid-cols-2">
-              <InfoItem label="CRM admin account" value={status?.crmUserEmail || 'Loading...'} />
-              <InfoItem label="Google account" value={status?.connected ? status.googleEmail : 'Not connected'} />
-              <InfoItem label="Target calendar" value={status?.connected ? status.calendarSummary : 'Primary calendar'} />
+              <InfoItem label="Compte admin" value={status?.crmUserEmail || 'Chargement...'} />
+              <InfoItem label="Compte Google" value={status?.connected ? status.googleEmail : 'Non connecte'} />
+              <InfoItem label="Agenda cible" value={status?.connected ? status.calendarSummary : 'Agenda principal'} />
               <InfoItem
-                label="Last sync"
-                value={status?.lastSyncAt ? new Date(status.lastSyncAt).toLocaleString() : 'No sync yet'}
+                label="Derniere sync"
+                value={status?.lastSyncAt ? new Date(status.lastSyncAt).toLocaleString() : 'Aucune synchronisation'}
               />
             </div>
 
             {status?.lastSyncError ? (
               <div className="mt-4 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-100">
-                Last sync error: {status.lastSyncError}
+                Derniere erreur de sync: {status.lastSyncError}
               </div>
             ) : null}
 
             {!status?.configReady ? (
               <div className="mt-4 rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-slate-300">
-                Missing API environment variables: <code>GOOGLE_CLIENT_ID</code> and <code>GOOGLE_CLIENT_SECRET</code>.
+                Variables API manquantes: <code>GOOGLE_CLIENT_ID</code> et <code>GOOGLE_CLIENT_SECRET</code>.
               </div>
             ) : null}
           </div>
 
           <div className="space-y-4">
             <div className="card p-6">
-              <p className="text-sm uppercase tracking-[0.15em] text-slate-400">Behavior</p>
+              <p className="text-sm uppercase tracking-[0.15em] text-slate-400">Comportement</p>
               <ul className="mt-3 space-y-2 text-sm text-slate-300">
-                <li>Every CRM task with a due date is created as an all-day Google Calendar event.</li>
-                <li>Task updates refresh the matching Google event automatically.</li>
-                <li>Task deletion removes the Google event automatically.</li>
-                <li>Client email is kept in the event description only. No Google invite is sent automatically.</li>
+                <li>Chaque echeance datee est creee comme evenement journee entiere dans Google Calendar.</li>
+                <li>Les mises a jour d echeance rafraichissent automatiquement l evenement associe.</li>
+                <li>La suppression d une echeance supprime aussi l evenement Google.</li>
+                <li>L email client reste dans la description seulement. Aucune invitation Google n est envoyee.</li>
               </ul>
             </div>
 
             <div className="card p-6">
-              <p className="text-sm uppercase tracking-[0.15em] text-slate-400">Google Setup</p>
+              <p className="text-sm uppercase tracking-[0.15em] text-slate-400">Configuration Google</p>
               <div className="mt-3 space-y-2 text-sm text-slate-300">
-                <p>Add this redirect URI in your Google Cloud OAuth client:</p>
+                <p>Ajoutez cette URI de redirection dans votre client OAuth Google Cloud:</p>
                 <p className="break-all rounded-lg bg-white/5 px-3 py-2 font-mono text-xs text-slate-200">
                   {status?.callbackUrlHint || 'http://localhost:4000/api/admin/google-calendar/callback'}
                 </p>
-                <p>Use a Web application OAuth client in Google Cloud.</p>
+                <p>Utilisez un client OAuth de type application web dans Google Cloud.</p>
               </div>
             </div>
           </div>
         </div>
 
-        {loading ? <div className="mt-6 text-sm text-slate-400">Loading Google Calendar status...</div> : null}
+        {loading ? <div className="mt-6 text-sm text-slate-400">Chargement du statut Google Calendar...</div> : null}
       </AppShell>
     </Guard>
   );
@@ -248,10 +248,10 @@ function AdminCalendarPageFallback() {
     <Guard>
       <AppShell>
         <div className="mb-6">
-          <p className="text-sm uppercase tracking-[0.15em] text-slate-400">Admin</p>
-          <h1 className="text-3xl font-semibold">Google Calendar Sync</h1>
+          <p className="text-sm uppercase tracking-[0.15em] text-slate-400">Administration</p>
+          <h1 className="text-3xl font-semibold">Synchronisation Google Calendar</h1>
         </div>
-        <div className="text-sm text-slate-400">Loading Google Calendar status...</div>
+        <div className="text-sm text-slate-400">Chargement du statut Google Calendar...</div>
       </AppShell>
     </Guard>
   );

@@ -21,6 +21,7 @@ export class TasksCalendarService {
     const scheduledTaskCount = await this.prisma.task.count({
       where: {
         tenantId: user.tenantId,
+        calendarSyncEnabled: true,
         dueDate: { not: null },
       },
     });
@@ -54,6 +55,7 @@ export class TasksCalendarService {
       this.prisma.task.findMany({
         where: {
           tenantId: claims.tenantId,
+          calendarSyncEnabled: true,
           dueDate: { not: null },
         },
         orderBy: [{ dueDate: 'asc' }, { createdAt: 'asc' }],
@@ -69,11 +71,11 @@ export class TasksCalendarService {
       }),
     ]);
 
-    const calName = `${tenant?.name || 'o7 PulseCRM'} - Tasks`;
+    const calName = `${tenant?.name || 'o7 Pulse Legal'} - Echeances`;
     const lines = [
       'BEGIN:VCALENDAR',
       'VERSION:2.0',
-      'PRODID:-//o7 PulseCRM//Tasks Feed//EN',
+      'PRODID:-//o7 Pulse Legal//Deadlines Feed//EN',
       'CALSCALE:GREGORIAN',
       'METHOD:PUBLISH',
       `X-WR-CALNAME:${escapeIcsText(calName)}`,
@@ -85,18 +87,21 @@ export class TasksCalendarService {
       if (!dueIso) continue;
 
       const details = [
-        'CRM task from o7 PulseCRM',
-        `Status: ${task.status}`,
+        'Echeance exportee depuis o7 Pulse Legal',
+        `Statut: ${task.status}`,
+        task.deadlineType ? `Type: ${task.deadlineType}` : '',
+        task.matterLabel ? `Dossier: ${task.matterLabel}` : '',
         task.client ? `Client: ${formatClientDisplayName(task.client)}` : '',
-        task.client?.email ? `Client email: ${task.client.email}` : '',
-        task.timeSpentHours ? `Hours spent: ${task.timeSpentHours.toString()}h` : '',
+        task.client?.email ? `Email client: ${task.client.email}` : '',
+        task.responsibleLawyer ? `Avocat responsable: ${task.responsibleLawyer}` : '',
+        task.timeSpentHours ? `Temps passe: ${task.timeSpentHours.toString()}h` : '',
       ].filter(Boolean);
 
       lines.push('BEGIN:VEVENT');
       lines.push(`UID:${task.id}@o7pulsecrm.local`);
       lines.push(`DTSTAMP:${formatUtcDateTime(task.updatedAt || new Date())}`);
       lines.push(`LAST-MODIFIED:${formatUtcDateTime(task.updatedAt || new Date())}`);
-      lines.push(`SUMMARY:${escapeIcsText(task.title || 'CRM task')}`);
+      lines.push(`SUMMARY:${escapeIcsText(task.title || 'Echeance cabinet')}`);
       lines.push(`DTSTART;VALUE=DATE:${toIcsDate(dueIso)}`);
       lines.push(`DTEND;VALUE=DATE:${toIcsDate(addDaysIso(dueIso, 1))}`);
       lines.push(`DESCRIPTION:${escapeIcsText(details.join('\n'))}`);
